@@ -4,7 +4,7 @@ numpy removed restored.
 
 WASP (github.com/bmvdgeijn/WASP, mapping/) was written for numpy 1.x. Of the
 numpy names its scripts use, two are gone (else "module 'numpy' has no
-attribute ..."):
+attribute ...")::
 
     np.int   snptable.py; removed in numpy 1.24: the builtin int
     np.in1d  find_intersecting_snps.py; removed in numpy 2.4: np.isin of the
@@ -15,7 +15,7 @@ Samfile, qname, pos, qual; PyTables' open_file, get_node) is still there,
 and Python 3.12 runs them as they are: run end to end on the same inputs
 with numpy 2.5 and 1.26 (python 3.12, pysam 0.24), the outputs are the same.
 Only names missing from the numpy in use are set. Used by
-helper_sh_scripts/wasp_donor.sh; any arguments after the script are its own:
+helper_sh_scripts/wasp_donor.sh; any arguments after the script are its own::
 
     python helper_py_scripts/wasp_run.py $WASP_HOME/mapping/find_intersecting_snps.py \\
         --is_sorted --snp_index ... donor.bam

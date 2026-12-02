@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Statistics of WASP filtering (stage 'wasp', rules/wasp/).
 
-parse      one row for a donor bam, from the logs of
-           find_intersecting_snps.py and filter_remapped_reads.py and
-           samtools flagstat of the bam before and after WASP
-           (python standard library only: runs in the WASP module)
-summarize  joins rows (per-donor files, or the stats tables of whole
-           runs, e.g. of several datasets; --collect: every donor's
-           file in a modality's folder, from all batches run into it),
-           and writes the table, a
-           summary (mean, median, sd, min, max of each summary_* column,
-           per dataset) and plots (histograms, smoothed by a kernel
-           density, of the summary_* columns that tell donors apart:
-           PLOT_COLUMNS; then the reference allele fraction before and
-           after WASP, see below)
+Sub-commands::
+
+    parse      one row for a donor bam, from the logs of
+               find_intersecting_snps.py and filter_remapped_reads.py and
+               samtools flagstat of the bam before and after WASP
+               (python standard library only: runs in the WASP module)
+    summarize  joins rows (per-donor files, or the stats tables of whole
+               runs, e.g. of several datasets; --collect: every donor's
+               file in a modality's folder, from all batches run into it),
+               and writes the table, a
+               summary (mean, median, sd, min, max of each summary_* column,
+               per dataset) and plots (histograms, smoothed by a kernel
+               density, of the summary_* columns that tell donors apart:
+               PLOT_COLUMNS; then the reference allele fraction before and
+               after WASP, see below)
 
 Counts are reads for single-end bams (sc/snRNA-seq: only R2 has the
 cDNA) and pairs for paired-end ones (ATAC). With --flagstat_wasp (the bam
@@ -21,7 +23,7 @@ after WASP, before the duplicates were removed: ATAC), summary_wasp_kept
 and summary_duplicates_removed tell WASP's part from the duplicates'.
 
 The reference allele fraction (ref / (ref + alt) of the reads' bases over
-the donor's heterozygous SNPs):
+the donor's heterozygous SNPs)::
 
     summary_ref_allele_fraction          every read over a SNP in the bam
                                          before WASP (find_intersecting_snps.py's

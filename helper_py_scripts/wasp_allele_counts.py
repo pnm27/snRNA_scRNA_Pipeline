@@ -7,7 +7,7 @@ reads them from the genotype h5 files, kept to those polymorphic in the
 donor's genotype sample(s) (find_intersecting_snps.py's --samples), and each
 read's bases over them are compared with the two alleles as
 find_intersecting_snps.py does ('read SNP ref matches', ...). So the counts
-are of the reads WASP tested, not of all reads:
+are of the reads WASP tested, not of all reads::
 
     before  to.remap.bam: every read over a SNP that WASP remapped
     after   remap.keep.bam: those that mapped back to the same place,
