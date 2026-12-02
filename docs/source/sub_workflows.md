@@ -12,7 +12,7 @@ The `{pool}` wildcard takes its values from one list file, which depends on wher
 
 | `workflow: start` | Pools (and donors) come from |
 |---|---|
-| `align` | the [fastq list](optional_inputs.md#fastq-list) (`experiment: inputs: select_fastqs`): a text file with one pool per line, as its fastq folder name |
+| `align` | the [fastq list](optional_inputs.md#fastq-list) (`experiment: inputs: select_fastqs`): a text file with one pool per line, as `<pool>-cDNA` or `<pool>` |
 | `split_bams` | the pools of the [external labels](optional_inputs.md#external-donor-labels), the [pools table](optional_inputs.md#pools-table-bamstsv) or the [swap correction file](optional_inputs.md#swap-correction-file) |
 | `identify_swaps` | the rows of the [MBV samples table](optional_inputs.md#mbv-samples-table-mbv_samplestsv) |
 | `wasp` | the rows of the [WASP samples table](optional_inputs.md#wasp-samples-table-wasp_samplestsv) |
@@ -45,12 +45,12 @@ align → cellsnp → demux → split_bams → identify_swaps
 
 | `start` | Begins with | Reads |
 |---|---|---|
-| `align` | the fastqs | the fastq list (`experiment: inputs: select_fastqs`) |
-| `split_bams` | pooled bams that are already there | donor labels from outside the pipeline (`split_by: input: external`) or the swap correction file (`split_by: input: final`); the bams in the aligner's folders, or a pools table |
-| `identify_swaps` | bams that are already there, checked as they are (one donor each) | the MBV samples table (`modules: identify_swaps: samples`) |
-| `wasp` | per-donor bams that are already there | the WASP samples table (`modules: wasp: samples`) |
+| `align` | the [fastqs](optional_inputs.md#fastq-files) | the [fastq list](optional_inputs.md#fastq-list) (`experiment: inputs: select_fastqs`) |
+| `split_bams` | pooled bams that are already there | [donor labels from outside the pipeline](optional_inputs.md#external-donor-labels) (`split_by: input: external`) or the [swap correction file](optional_inputs.md#swap-correction-file) (`split_by: input: final`); the bams in the aligner's folders, or a [pools table](optional_inputs.md#pools-table-bamstsv) |
+| `identify_swaps` | bams that are already there, checked as they are (one donor each) | the [MBV samples table](optional_inputs.md#mbv-samples-table-mbv_samplestsv) (`modules: identify_swaps: samples`) |
+| `wasp` | per-donor bams that are already there | the [WASP samples table](optional_inputs.md#wasp-samples-table-wasp_samplestsv) (`modules: wasp: samples`) |
 
-With a `start` other than `align`, no fastq list is read and keys left out of the config take the values of `new_config.example.yaml`, with the defaults of that start on top (`schema/split_bams_defaults.yaml`, `identify_swaps_defaults.yaml`, `wasp_defaults.yaml`).
+What each stage needs is in [Inputs of each stage](#inputs-of-each-stage). With a `start` other than `align`, no fastq list is read and keys left out of the config take the values of `new_config.example.yaml`, with the defaults of that start on top (`schema/split_bams_defaults.yaml`, `identify_swaps_defaults.yaml`, `wasp_defaults.yaml`).
 
 ## `start` and `until` together
 
@@ -90,6 +90,79 @@ Any other pair stops the run at the config check, with the reason.
 | `wasp` | WASP: removes the reads of each per-donor bam that map differently with the other allele (cDNA: STAR; ATAC: bwa-mem). The joined stats are a run of their own (target `wasp_stats`). | `<wasp_dir><modality>/<pool>/<final_donor>.after_wasp.bam` and its stats | `wasp/common.smk`, `wasp/rna.smk`, `wasp/atac.smk` | `wasp` |
 
 More on each: [Splitting existing bams by the versions of the swap correction file](#splitting-existing-bams-by-the-versions-of-the-swap-correction-file), [Splitting bams by external donor labels](#splitting-bams-by-external-donor-labels), [ATAC bams of multiome](#atac-bams-of-multiome-split-per-donor), [QTLtools-mbv on existing bams](#qtltools-mbv-on-existing-bams) and [WASP filtering of per-donor bams](#wasp-filtering-of-per-donor-bams).
+
+## Inputs of each stage
+
+What you provide for each stage, besides the outputs of the stages before it. A run needs the inputs of every stage from `start` to `until`. Each input links to its format in [Input files](optional_inputs.md): the expected columns, their types and an example.
+
+### Inputs of `align`
+
+| Input | Config key | Required |
+|---|---|---|
+| [Fastq list](optional_inputs.md#fastq-list): the pools to run | `experiment: inputs: select_fastqs` | always |
+| [Fastq files](optional_inputs.md#fastq-files) of each pool: cDNA, and ATAC for multiome | `experiment: inputs: fastqs_dir`, `R1_suffix`, `R2_suffix` (`multiome_suffix` for `cellranger_arc`) | always |
+| [STAR index, GTF and overhang](optional_inputs.md#reference-files) | `modules: STARsolo: genome_pick` | `aligner: STARsolo` |
+| [Barcode whitelist](optional_inputs.md#reference-files) | `references: whitelist` | `aligner: STARsolo` |
+| [cellranger reference](optional_inputs.md#reference-files) | `modules: cellranger: ref` | `aligner: cellranger` |
+| [cellranger-arc reference](optional_inputs.md#reference-files) | `modules: cellranger_arc: ref` | `aligner: cellranger_arc` |
+| [Genome fasta and refFlat](optional_inputs.md#reference-files) | `modules: STARsolo: genome_pick: fasta`, `flat_ref` | `workflow: picard_metrics` (`gc` needs the fasta, `rnaseq` the refFlat) |
+| [Pool info](optional_inputs.md#pool-info-vcf_info), 4 columns: a VCF per pool | `modules: gt_demux: vcf_info` | `modules: STARsolo: wasp: true` |
+
+### Inputs of `cellsnp`
+
+| Input | Config key | Required |
+|---|---|---|
+| The pooled bam and count matrix of `align` | the aligner's `bams_dir` and `fold_struct` | always (made by the run) |
+| [Gene info](optional_inputs.md#reference-files) | `modules: STARsolo: genome_pick: gene_info_file` | always: the cells piled up are those passing QC |
+| [Pool info](optional_inputs.md#pool-info-vcf_info) | `modules: gt_demux: vcf_info` | always |
+| [Reference SNP sites](optional_inputs.md#reference-snp-sites) | `modules: gt_demux: genome_1k_ref` | runs without genotypes, a 2-column pool info file, or `pool_vcf_use` without `pileup` |
+| A VCF per pool (the 4th column of the [pool info](optional_inputs.md#pool-info-vcf_info)) | `modules: gt_demux: vcf_info` | genotyped runs piling up the pool's own sites (`pool_vcf_use` with `pileup`) |
+
+### Inputs of `demux`
+
+| Input | Config key | Required |
+|---|---|---|
+| [Gene info](optional_inputs.md#reference-files) | `modules: STARsolo: genome_pick: gene_info_file` | always |
+| [HTO fastq files](optional_inputs.md#fastq-files) | `experiment: inputs: fastqs_dir: HTO` | hashsolo (`method: solo` or `both`) |
+| [Wet-lab sheet](optional_inputs.md#wet-lab-sheet) | `experiment: inputs: wet_lab_info` | hashsolo |
+| [Barcode whitelist](optional_inputs.md#reference-files) | `references: whitelist` | hashsolo (kite) |
+| The inputs of [`cellsnp`](#inputs-of-cellsnp) | | vireo (`method: vireo` or `both`), unless `reuse_cellsnp_dir` points to an earlier pileup |
+| [Pool info](optional_inputs.md#pool-info-vcf_info): the number of donors of each pool | `modules: gt_demux: vcf_info` | vireo |
+| Donor genotypes: the 4th column of the [pool info](optional_inputs.md#pool-info-vcf_info), or the [all-donor VCF](optional_inputs.md#all-donor-vcf) | `modules: gt_demux: vcf_info`, `donors_per_pool_file` | vireo with genotypes (`genotype: enabled: true`) |
+| [Vireo donor-name converter](optional_inputs.md#vireo-donor-name-converter) | `modules: gt_demux: donorName_conv` | optional |
+| [Swap correction file](optional_inputs.md#swap-correction-file) and its [versions](optional_inputs.md#demultiplex-versions) | `modules: demultiplex: swap_correction` | optional: final h5ads with confirmed donors |
+
+### Inputs of `split_bams`
+
+What the bams are split by is `modules: split_bams: split_by: input`:
+
+| Input | Config key | Required |
+|---|---|---|
+| This run's demultiplexing (the inputs of [`demux`](#inputs-of-demux)) | `split_by: input: raw` or `h5ad` | `start: align` without external labels |
+| [External donor labels](optional_inputs.md#external-donor-labels) | `split_by: external: file` and its columns | `split_by: input: external` |
+| [Swap correction file](optional_inputs.md#swap-correction-file) and, for named versions, its [versions](optional_inputs.md#demultiplex-versions) | `modules: demultiplex: swap_correction` | `split_by: input: final`; with `start: split_bams` its pools are the run's |
+| Pooled bams that are already there | the aligner's `bams_dir` and `fold_struct`, or the [pools table](optional_inputs.md#pools-table-bamstsv) (`split_by: external: pools`) | `start: split_bams` |
+| [Regular chromosomes BED](optional_inputs.md#reference-files) | `references: reg_chr_bed` | final bams (`gt_check: no`); made from the genome fasta when missing |
+| [Split-bam donor-name converter](optional_inputs.md#split-bam-donor-name-converter) | `modules: split_bams: donor_name_converter` | optional |
+
+### Inputs of `identify_swaps`
+
+| Input | Config key | Required |
+|---|---|---|
+| [Reference genotypes](optional_inputs.md#reference-genotypes-for-mbv) | `modules: identify_swaps: ref_vcf` | always |
+| The per-donor bams of `split_bams` | `modules: identify_swaps: mbv_inp: vireo_outs` | after `split_bams` (made by the run) |
+| [MBV samples table](optional_inputs.md#mbv-samples-table-mbv_samplestsv): bams of one donor each | `modules: identify_swaps: samples` | `start: identify_swaps` |
+
+### Inputs of `wasp`
+
+| Input | Config key | Required |
+|---|---|---|
+| [WASP samples table](optional_inputs.md#wasp-samples-table-wasp_samplestsv) | `modules: wasp: samples` | always; its `bam` column with `start: wasp` |
+| [WASP genotype sets](optional_inputs.md#wasp-genotype-sets) | `modules: wasp: genotypes` | always, at least one |
+| [WASP remap references](optional_inputs.md#wasp-remap-references) | `modules: wasp: rna: remap`, `atac: remap` | `start: wasp`, per modality in the table; after `split_bams` the aligner's by default |
+| [WASP sample names](optional_inputs.md#wasp-sample-names) | `modules: wasp: sample_names` | optional: swap-corrected donors, or donors not named as in the genotypes |
+| WASP's env module | `references: tools: wasp` (and `wasp_star`) | always |
+| The per-donor bams of `split_bams` | `gt_check: no` | after `split_bams` (made by the run) |
 
 # Sub-Snakemake workflows
 The `Snakefile` checks the config and includes one rules file per part of the pipeline (`rules/`):
