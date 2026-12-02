@@ -187,6 +187,12 @@ def check_round_trip(text):
     for key in SWAP_NEW_KEYS:
         value = pop_path(new, f'modules.demultiplex.swap_correction.{key}')
         assert value is (None if whole_swap else KeyError)
+    # The samples table of 'start: identify_swaps', in a whole MBV block
+    value = pop_path(new, 'modules.identify_swaps.samples')
+    whole_mbv = 'mbv_inp' in (old.get('identify_swaps') or {})
+    assert value is (None if whole_mbv else KeyError)
+    value = pop_path(new, 'modules.identify_swaps.mbv_extra_opt_atac')
+    assert value == ('--filter-mapping-quality 30' if whole_mbv else KeyError)
     expected = {k: v for k, v in old.items() if k not in DERIVED | UNUSED}
     # A block holding only folder structures is empty once they are out
     moved = {k: v for k, v in back(new).items() if v != {} or k in expected}
@@ -323,6 +329,19 @@ def test_new_layout_update_sample_names():
     line = next(l for l in text.splitlines(keepends=True)
                 if l.lstrip().startswith('sample_names:'))
     before = text.replace(line, '')
+    after = migrate_text(before)
+    assert after == text
+    assert migrate_text(after) == after
+
+
+def test_new_layout_update_mbv_samples():
+    """An MBV block from before 'start: identify_swaps' gets 'samples'
+    after 'fold_struct' and the ATAC options after the cDNA ones, and the text is otherwise as it was."""
+    text = open(EXAMPLE).read()
+    before = text
+    for start in ('    samples: null  # start: identify_swaps', '    mbv_extra_opt_atac:'):
+        line = next(l for l in text.splitlines(keepends=True) if l.startswith(start))
+        before = before.replace(line, '')
     after = migrate_text(before)
     assert after == text
     assert migrate_text(after) == after

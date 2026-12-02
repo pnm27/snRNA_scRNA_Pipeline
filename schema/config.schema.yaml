@@ -104,8 +104,9 @@ properties:
         enum:
         - align
         - split_bams
+        - identify_swaps
         - wasp
-        description: "First stage to run. wasp: WASP-filter the per-donor bams listed in the WASP samples table ('modules: wasp: samples', with a bam column), with defaults from new_config.example.yaml and schema/wasp_defaults.yaml; align: from the fastqs; split_bams: split existing bams (in the aligner's bams_dir, or listed in 'split_by: external: pools') by donor labels from outside the pipeline ('modules: split_bams: split_by: input: external') or by the final h5ads of the versions in the swap correction file ('input: final', 'modules: demultiplex: swap_correction'); keys left out of such a config take the values of new_config.example.yaml with schema/split_bams_defaults.yaml on top"
+        description: "First stage to run. identify_swaps: QTLtools-mbv on the bams listed in the MBV samples table ('modules: identify_swaps: samples'), as they are (no split), with defaults from new_config.example.yaml and schema/identify_swaps_defaults.yaml; wasp: WASP-filter the per-donor bams listed in the WASP samples table ('modules: wasp: samples', with a bam column), with defaults from new_config.example.yaml and schema/wasp_defaults.yaml; align: from the fastqs; split_bams: split existing bams (in the aligner's bams_dir, or listed in 'split_by: external: pools') by donor labels from outside the pipeline ('modules: split_bams: split_by: input: external') or by the final h5ads of the versions in the swap correction file ('input: final', 'modules: demultiplex: swap_correction'); keys left out of such a config take the values of new_config.example.yaml with schema/split_bams_defaults.yaml on top"
       until:
         type: string
         enum:
@@ -115,7 +116,7 @@ properties:
         - split_bams
         - identify_swaps
         - wasp
-        description: "Last stage to run; the alignment (or Picard's metrics) is always a target, unless start is split_bams or wasp. cellsnp: cellSNP's pileup only; split_bams, identify_swaps and wasp include the demultiplexing, unless the bams are split by external labels; wasp: WASP filtering of the per-donor bams (cDNA: sc/snRNA-seq and multiome GEX; ATAC: multiome, with split_bams: modalities ATAC)"
+        description: "Last stage to run; the alignment (or Picard's metrics) is always a target, unless start is split_bams, identify_swaps or wasp. cellsnp: cellSNP's pileup only; split_bams, identify_swaps and wasp include the demultiplexing, unless the bams are split by external labels; wasp: WASP filtering of the per-donor bams (cDNA: sc/snRNA-seq and multiome GEX; ATAC: multiome, with split_bams: modalities ATAC)"
     required:
     - picard_metrics
     - gt_check
@@ -1001,6 +1002,12 @@ properties:
       identify_swaps:
         type: object
         properties:
+          samples:
+            type:
+            - string
+            - 'null'
+            default: null
+            description: "Table of the bams to check with 'workflow: start: identify_swaps' (as they are, no split): columns pool, bam and, optionally, donor (empty or no column: the pool, i.e. one donor per bam), modality (cDNA or ATAC; empty or no column: cDNA) and bai (default <bam>.bai); tab-separated, or .csv. One row per pool, donor and modality; see lib/mbv.py"
           mbv_inp:
             type: string
           mbv_out_dir:
@@ -1013,6 +1020,13 @@ properties:
             type:
             - string
             - 'null'
+            description: "Extra options of QTLtools mbv for cDNA bams (null: none), e.g. --filter-mapping-quality 150 (STAR gives uniquely mapped reads 255)"
+          mbv_extra_opt_atac:
+            type:
+            - string
+            - 'null'
+            default: "--filter-mapping-quality 30"
+            description: "Extra options of QTLtools mbv for ATAC bams (start: identify_swaps, rows with modality ATAC; null: none). bwa-mem's mapping quality is 60 at most, so the cDNA filter (150) would drop every read; 30 is the threshold cellranger-arc uses for its fragments"
           fold_struct:
             type: string
         required:
@@ -1136,10 +1150,10 @@ allOf:
 - x-explain: "Splitting bams (and identifying swaps or WASP) isn't supported for multi-VCF runs yet"
   if: {properties: {experiment: {properties: {demultiplexing: {properties: {genotype: {properties: {multi_vcf: {const: true}}, required: [multi_vcf]}}}}}}}
   then: {properties: {workflow: {properties: {until: {not: {enum: [split_bams, identify_swaps, wasp]}}}}}}
-- x-explain: "Bams are split by the donors that demultiplexing finds, so until split_bams, identify_swaps or wasp needs a demultiplexing method (solo, vireo or both), unless they are split by external labels ('modules: split_bams: split_by: input: external') or the run starts at split_bams (existing demultiplexing) or wasp (existing per-donor bams)"
+- x-explain: "Bams are split by the donors that demultiplexing finds, so until split_bams, identify_swaps or wasp needs a demultiplexing method (solo, vireo or both), unless they are split by external labels ('modules: split_bams: split_by: input: external') or the run starts at split_bams (existing demultiplexing), identify_swaps or wasp (existing bams)"
   if:
     properties:
-      workflow: {properties: {until: {enum: [split_bams, identify_swaps, wasp]}, start: {not: {enum: [split_bams, wasp]}}}, required: [until]}
+      workflow: {properties: {until: {enum: [split_bams, identify_swaps, wasp]}, start: {not: {enum: [split_bams, identify_swaps, wasp]}}}, required: [until]}
       modules: {properties: {split_bams: {properties: {split_by: {properties: {input: {not: {pattern: '(?i)^external$'}}}}}}}}
   then: {properties: {experiment: {properties: {demultiplexing: {properties: {method: {enum: [solo, vireo, both]}}}}}}}
 - x-explain: "hashsolo (method solo or both) isn't supported for multiome runs yet (aligner cellranger_arc)"
@@ -1204,6 +1218,12 @@ allOf:
 - x-explain: "Only multiome runs ('workflow: aligner: cellranger_arc') have an ATAC bam to split ('modules: split_bams: modalities')"
   if: {properties: {modules: {properties: {split_bams: {properties: {modalities: {contains: {pattern: '(?i)^atac$'}}}, required: [modalities]}}, required: [split_bams]}}}
   then: {properties: {workflow: {properties: {aligner: {pattern: '(?i)^cellranger_arc$'}}, required: [aligner]}}}
+- x-explain: "start: identify_swaps runs QTLtools-mbv on the bams of the MBV samples table as they are, so it needs until: identify_swaps and the table ('modules: identify_swaps: samples': pool, bam and, optionally, donor, modality, bai)"
+  if: {properties: {workflow: {properties: {start: {const: identify_swaps}}, required: [start]}}}
+  then:
+    properties:
+      workflow: {properties: {until: {const: identify_swaps}}}
+      modules: {properties: {identify_swaps: {required: [samples], properties: {samples: {type: string}}}}}
 - x-explain: "start: wasp WASP-filters the per-donor bams of the samples table, so it needs until: wasp"
   if: {properties: {workflow: {properties: {start: {const: wasp}}, required: [start]}}}
   then: {properties: {workflow: {properties: {until: {const: wasp}}}}}

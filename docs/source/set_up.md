@@ -2,22 +2,24 @@
 
 ## Installing dependencies
 
-### Packages installed through conda
-
-All the packages installed through anaconda3/2018.12 for Python 3.9.5 are described (add_link and file)
-
-### Packages installed through pip
-
-All the python packages installed for python version 3.9.5 ( and with R version 4.1.0) are described (add_link and file)
+- **Snakemake.** The pipeline needs Snakemake 8.25 or newer and Python 3.10 or newer. `requirements/new_snakemake.yaml` is the conda env it is run from.
+- **Rule envs.** The conda envs of the rules are in `envs/` (run with `--use-conda`); the other tools (e.g. STAR, cellranger, QTLtools, WASP) are env modules, named in `references: tools` of the config (run with `--use-envmodules`).
+- **pip.** `current_pip_req.txt` lists the python packages of the env the helper scripts were written with.
 
 ## Setting up profiles
 
-The info for setting up profiles for different workload managers is mentioned [here](https://github.com/Snakemake-Profiles)
+The info for setting up profiles for different workload managers is mentioned [here](https://github.com/Snakemake-Profiles). `workflow_profile/config.yaml` has the pipeline's own settings (e.g. the limit on WASP jobs running at once).
 
 ## Executing Pipeline
 
-This pipeline can be executed by executing (in case of any workflow manager, submitting) the script called `run_snakemake.sh`
+Check the run first with a dry run:
 
-```sh
-sh run_snakemake.sh
+```bash
+snakemake -n --configfile new_config.yaml
+```
+
+`run_snakemake.sh` activates the env and starts Snakemake with a cluster profile and the workflow profile. Its header is for LSF; set its account, queue, log paths, conda env and profile for your cluster, then submit it:
+
+```bash
+bsub < run_snakemake.sh
 ```

@@ -13,7 +13,9 @@ from lib.aligner import count_matrix as aligner_count_matrix
 #   cellsnp         cellSNP's pileup (only when until is cellsnp)
 #   demux           demultiplexing (see DemuxConfig)
 #   split_bams      per-donor bams      } known once the donors of each pool
-#   identify_swaps  QTLtools-mbv        } are (checkpoint 'create_inp_splitBams')
+#   identify_swaps  QTLtools-mbv        } are (checkpoint 'create_inp_splitBams');
+#                   with 'workflow: start: identify_swaps', of the bams in
+#                   the MBV samples table as they are (no other stage)
 #   wasp            WASP-filtered per-donor bams (rules/wasp/) and the
 #                   run's WASP stats; with 'workflow: start: wasp', of the
 #                   bams in the WASP samples table (no other stage)
@@ -40,6 +42,7 @@ UNTIL_STAGES = {
 START_SKIPS = {
     "align":      [],
     "split_bams": ["align", "cellsnp", "demux"],
+    "identify_swaps": ["align", "cellsnp", "demux", "split_bams"],
     "wasp":       ["align", "cellsnp", "demux", "split_bams"],
 }
 
@@ -266,6 +269,20 @@ def targets_identify_swaps() -> list:
     return [os.path.join(out_dir, f"{fs}{suff}")]
 
 
+def targets_mbv_samples() -> list:
+    """QTLtools-mbv's output of each bam of the samples table ('workflow:
+    start: identify_swaps'); the bams are checked now (not per job)."""
+    from lib.mbv import samples_table, missing_bams
+    table = samples_table(config)
+    missing = missing_bams(table)
+    if missing:
+        raise ValueError(
+            "'workflow: start: identify_swaps' checks existing bams; not there:\n  "
+            + "\n  ".join(missing))
+    c = config["modules"]["identify_swaps"]
+    return [f"{c['mbv_out_dir']}{name}{c['mbv_suffix']}" for name in sorted(table)]
+
+
 def targets_wasp() -> list:
     """Checks each WASP modality's remapping reference now (not per job).
     The stats aren't targets of the run: a run of their own (rule
@@ -315,6 +332,9 @@ def produce_targets(wildcards) -> list:
         targets.append("resolved/external_pools.done")
     elif "split_bams" in STAGES:
         targets += expand("resolved/{pool}/{modality}.done", pool=POOLS, modality=SPLIT_MODALITIES)
+
+    if START == "identify_swaps":
+        targets += targets_mbv_samples()
 
     if "wasp" in STAGES:
         targets += targets_wasp()

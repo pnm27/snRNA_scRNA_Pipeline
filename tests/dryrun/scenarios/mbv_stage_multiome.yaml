@@ -1,0 +1,19 @@
+# start: identify_swaps: QTLtools-mbv on existing bams as they are (no
+# split), here the gex and ATAC bams of cellranger-arc runs of one donor
+# each; a pool with a '_', a donor named after its pool (no donor) and a
+# modality left empty (cDNA)
+# standalone:
+# setup: rm projdir/fastq_files.txt
+# setup: mkdir -p arc/P_1/outs arc/P2/outs && touch arc/P_1/outs/gex_possorted_bam.bam arc/P_1/outs/gex_possorted_bam.bam.bai arc/P_1/outs/atac_possorted_bam.bam arc/P_1/outs/atac_possorted_bam.bam.bai arc/P2/outs/gex_possorted_bam.bam arc/P2/outs/gex.bai
+# setup: printf "pool\tdonor\tmodality\tbam\tbai\nP_1\t\tcDNA\tarc/P_1/outs/gex_possorted_bam.bam\t\nP_1\t\tatac\tarc/P_1/outs/atac_possorted_bam.bam\t\nP2\tD_2\t\tarc/P2/outs/gex_possorted_bam.bam\tarc/P2/outs/gex.bai\n" > mbv_samples.tsv
+# expect: qtltools_mbv
+# absent: split_bams create_inp_splitBams bamfilt_by_CB filt_chr_bams cellranger_arc_count STARsolo_sort demux_final resolve_pool_targets
+# path: projdir/qtltools_mbv/P_1_P_1_cDNA.bamstat.txt projdir/qtltools_mbv/P_1_P_1_ATAC.bamstat.txt projdir/qtltools_mbv/P2_D_2_cDNA.bamstat.txt
+# path: arc/P_1/outs/atac_possorted_bam.bam arc/P2/outs/gex_possorted_bam.bam
+workflow:
+  start: identify_swaps
+  until: identify_swaps
+modules:
+  identify_swaps:
+    samples: mbv_samples.tsv
+    ref_vcf: outdir/reference.vcf.gz

@@ -10,6 +10,7 @@ Every stage takes its pools (or donors) from one list file. A batch is that list
 | [Split by external labels](#split-by-external-labels) (`split_by: input: external`) | pools table (`split_by: external: pools`) | the rows of the table | the labels file, the output dirs |
 | [Bams moved](#bams-moved-to-another-location) | pools table | the `bam` of the moved pools | the labels file, the output dirs |
 | [Split by the swap correction file](#split-by-the-swap-correction-file) (`split_by: input: final`) | pools table, else the swap correction file | the rows of the table | the versions, the output dirs |
+| [QTLtools-mbv on existing bams](#qtltools-mbv-on-existing-bams) (`start: identify_swaps`) | samples table (`modules: identify_swaps: samples`) | the rows of the table | `mbv_out_dir` |
 | [WASP](#wasp) (`start: wasp`) | samples table (`modules: wasp: samples`) | the rows of the table | `wasp_dir` |
 
 Either edit the list between batches, or keep one list per batch and a config for each that differs only in the path of the list (as in the WASP example, "Samples in batches" under [Usage](sub_workflows.md#usage)).
@@ -83,6 +84,10 @@ samp1   /abs/root/dayA/samp1/samp1_Aligned.sortedByCoord.out.bam
 **Leave as they are:** `versions` and the dirs of the demultiplexing runs, the output dirs.
 
 **Why the pools table first:** the swap correction file is also read for the final h5ads and the donor names, so one file for all batches keeps those the same; the pools table only says which bams are there.
+
+## QTLtools-mbv on existing bams
+
+**Change:** the samples table (`modules: identify_swaps: samples`): some rows per batch. **Keep:** `mbv_out_dir` (and `fold_struct`, `mbv_suffix`), so every batch's `.bamstat.txt` files are in one folder.
 
 ## WASP
 

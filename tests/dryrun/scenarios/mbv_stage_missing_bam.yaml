@@ -1,0 +1,14 @@
+# start: identify_swaps with a bam of the samples table that isn't there
+# stops the run
+# standalone:
+# setup: rm projdir/fastq_files.txt
+# setup: mkdir -p bams && touch bams/P1.bam bams/P1.bam.bai
+# setup: printf "pool\tbam\nP1\tbams/P1.bam\nP2\tbams/P2.bam\n" > mbv_samples.tsv
+# fails: P2 P2 cDNA: no bam bams/P2.bam
+workflow:
+  start: identify_swaps
+  until: identify_swaps
+modules:
+  identify_swaps:
+    samples: mbv_samples.tsv
+    ref_vcf: outdir/reference.vcf.gz

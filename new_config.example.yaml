@@ -78,9 +78,10 @@ references:
 # What to run: the aligner, the first stage ('start') and the last ('until')
 workflow:
   aligner: STARsolo
-  # align (from the fastqs), split_bams (existing bams, split_by: input: external or final)
-  # or wasp (existing per-donor bams, listed in modules: wasp: samples); a split_bams or
-  # wasp config needs only what differs from schema/split_bams_defaults.yaml or wasp_defaults.yaml
+  # align (from the fastqs), split_bams (existing bams, split_by: input: external or final),
+  # identify_swaps (existing bams as they are, listed in modules: identify_swaps: samples)
+  # or wasp (existing per-donor bams, listed in modules: wasp: samples); such a config needs only
+  # what differs from schema/split_bams_defaults.yaml, identify_swaps_defaults.yaml or wasp_defaults.yaml
   start: align
   until: align
   picard_metrics: all  # can be null, all, rnaseq or gc
@@ -379,12 +380,14 @@ modules:
     mito_reads_file: _mito_reads_stats.txt  # or null; next to the per-donor bams
   identify_swaps:
     fold_struct: "{pool}_{donor}_{modality}"  # for qtltools-mbv
+    samples: null  # start: identify_swaps: bams to check as they are: pool, bam[, donor (default: the pool), modality (cDNA or ATAC; default cDNA), bai]
     mbv_inp: vireo_outs # value can be either 'vireo_outs' or 'snakemake-type' input file
     mbv_out_dir: outdir/qtltools_mbv/
     ref_vcf: outdir/reference.vcf.gz
     # Optional params
     mbv_suffix: .bamstat.txt
-    mbv_extra_opt: "--filter-mapping-quality 150"  # null if no extra params needed for the run
+    mbv_extra_opt: "--filter-mapping-quality 150"  # cDNA bams; null if no extra params needed for the run
+    mbv_extra_opt_atac: "--filter-mapping-quality 30"  # ATAC bams (bwa's MAPQ is 60 at most); null: none
   # WASP filtering of per-donor bams (until: wasp, or start: wasp), for sc/snRNA-seq
   # and the RNA (GEX) part of multiome; WASP comes from references: tools: wasp
   wasp:

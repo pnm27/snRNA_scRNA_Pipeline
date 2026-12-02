@@ -1,11 +1,13 @@
-"""Defaults for a config of existing bams ('workflow: start: split_bams' or
-'wasp').
+"""Defaults for a config of existing bams ('workflow: start: split_bams',
+'identify_swaps' or 'wasp').
 
-Such a run reads only the split_bams (or wasp) settings, but the schema
+Such a run reads only the settings of its stage, but the schema
 needs every section. So its config goes over new_config.example.yaml and
 the defaults of its start (schema/split_bams_defaults.yaml,
-schema/wasp_defaults.yaml), and needs only what differs: e.g. the external
-labels and, for bams outside the aligner's folders, the pools table; or
+schema/identify_swaps_defaults.yaml, schema/wasp_defaults.yaml), and needs
+only what differs: e.g. the external
+labels and, for bams outside the aligner's folders, the pools table; the
+MBV samples table and reference genotypes; or
 the WASP samples table, genotypes and remap genome.
 Configs of runs from the fastqs ('start: align') are left as they are, so a
 missing genome or fastq dir is an error, not a default.
@@ -19,8 +21,12 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(REPO, "new_config.example.yaml")
 SPLIT_BAMS_DEFAULTS = os.path.join(REPO, "schema", "split_bams_defaults.yaml")
 WASP_DEFAULTS = os.path.join(REPO, "schema", "wasp_defaults.yaml")
+MBV_DEFAULTS = os.path.join(REPO, "schema", "identify_swaps_defaults.yaml")
 # 'workflow: start' -> its defaults
-START_DEFAULTS = {'split_bams': SPLIT_BAMS_DEFAULTS, 'wasp': WASP_DEFAULTS}
+START_DEFAULTS = {
+    'split_bams': SPLIT_BAMS_DEFAULTS, 'wasp': WASP_DEFAULTS,
+    'identify_swaps': MBV_DEFAULTS,
+}
 
 
 def merge(base: dict, over: dict) -> dict:
@@ -56,8 +62,8 @@ def split_bams_defaults() -> dict:
 
 
 def fill_defaults(config: dict) -> dict:
-    """Fill in (in place) the keys a 'start: split_bams' (or 'wasp') config
-    leaves out."""
+    """Fill in (in place) the keys a 'start: split_bams' (or
+    'identify_swaps', 'wasp') config leaves out."""
     start = _start(config)
     if start in START_DEFAULTS:
         filled = merge(start_defaults(start), config)

@@ -16,14 +16,17 @@ New keys are written out with their values for the old configs:
 whole config (one with a whole split bams block), 'split_by: external'
 (donor labels from outside the pipeline, unused unless 'split_by: input:
 external'), the WASP block 'modules: wasp' and its env module
-'references: tools: wasp' (unused unless 'until: wasp'). A last_step
+'references: tools: wasp' (unused unless 'until: wasp'), and, in a whole
+MBV block, 'identify_swaps: samples' (the bams of 'start: identify_swaps') and
+'mbv_extra_opt_atac' (QTLtools-mbv's options for ATAC bams). A last_step
 naming wasp (e.g. STARsolo_split_bams_wasp) becomes 'until: wasp'.
 Their comments say what the WASP module needs (pysam, PyTables) and that
 the stats of all batches into 'wasp_dir' are a run of their own
 (snakemake --configfile <config> wasp_stats).
 
 A config already in the new layout gets only the keys added since that
-it lacks (e.g. 'modules: wasp', 'split_bams: modalities'), and the WASP
+it lacks (e.g. 'modules: wasp', 'split_bams: modalities', 'identify_swaps:
+samples'), and the WASP
 block's 'remap' and 'paired_end' move under 'rna' (with ATAC WASP); it's
 left as is when it has them all.
 
@@ -230,6 +233,12 @@ WASP_DIR_COMMENT = "outputs; stats of all batches: snakemake --configfile <confi
 SAMPLE_NAMES_COMMENT = ("pool[, donor], final_donor, vcfID: final donors and genotype ID(s) "
                         "of pools (or donors)")
 
+# 'modules: identify_swaps: samples' (start: identify_swaps)
+MBV_ATAC_OPT = DoubleQuotedScalarString('--filter-mapping-quality 30')  # quoted, as the cDNA one
+MBV_ATAC_OPT_COMMENT = "ATAC bams (bwa's MAPQ is 60 at most); null: none"
+MBV_SAMPLES_COMMENT = ("start: identify_swaps: bams to check as they are: pool, bam[, donor "
+                       "(default: the pool), modality (cDNA or ATAC; default cDNA), bai]")
+
 
 RNA_COMMENT = "cDNA bams: STAR remapping, duplicates kept"
 ATAC_COMMENT = "ATAC bams (multiome): paired-end, bwa-mem remapping"
@@ -380,6 +389,12 @@ def added_since(cfg) -> dict:
         for key in ('status_column', 'versions'):
             if key not in swap:
                 new[f'modules.demultiplex.swap_correction.{key}'] = None
+    # The samples table of 'start: identify_swaps', in a whole MBV block
+    swaps, _ = get('modules.identify_swaps')
+    if isinstance(swaps, dict) and 'mbv_inp' in swaps and 'samples' not in swaps:
+        new['modules.identify_swaps.samples'] = None
+    if isinstance(swaps, dict) and 'mbv_inp' in swaps and 'mbv_extra_opt_atac' not in swaps:
+        new['modules.identify_swaps.mbv_extra_opt_atac'] = MBV_ATAC_OPT
     return new
 
 
@@ -468,6 +483,24 @@ def update(cfg) -> dict:
             parent.insert(pos, 'modalities', value)
             set_eol(parent, 'modalities', MODALITIES_COMMENT)
             continue
+        if path == 'modules.identify_swaps.samples':
+            # After the folder structure (or first)
+            pos = list(parent).index('fold_struct') + 1 if 'fold_struct' in parent else 0
+            parent.insert(pos, 'samples', value)
+            parent.ca.items['samples'] = [None, None, CommentToken(
+                f" # {MBV_SAMPLES_COMMENT}\n", CommentMark(0), None), None]
+            continue
+        if path == 'modules.identify_swaps.mbv_extra_opt_atac':
+            # After the cDNA options (or at the end)
+            pos = (list(parent).index('mbv_extra_opt') + 1
+                   if 'mbv_extra_opt' in parent else len(parent))
+            tail = take_tail(parent) if pos == len(parent) else None
+            parent.insert(pos, 'mbv_extra_opt_atac', value)
+            parent.ca.items['mbv_extra_opt_atac'] = [None, None, CommentToken(
+                f" # {MBV_ATAC_OPT_COMMENT}\n", CommentMark(0), None), None]
+            if tail is not None:
+                put_tail(parent, tail)
+            continue
         if path == 'modules.wasp.sample_names':
             # Next to the samples table
             parent.insert(list(parent).index('samples') + 1, 'sample_names', value)
@@ -525,6 +558,12 @@ def derived(old) -> dict:
         for key in ('status_column', 'versions'):
             if key not in swap:
                 new[f'modules.demultiplex.swap_correction.{key}'] = None
+    # The samples table of 'start: identify_swaps', in a whole MBV block
+    swaps = old.get('identify_swaps')
+    if isinstance(swaps, dict) and 'mbv_inp' in swaps and 'samples' not in swaps:
+        new['modules.identify_swaps.samples'] = None
+    if isinstance(swaps, dict) and 'mbv_inp' in swaps and 'mbv_extra_opt_atac' not in swaps:
+        new['modules.identify_swaps.mbv_extra_opt_atac'] = MBV_ATAC_OPT
     return new
 
 
@@ -649,6 +688,11 @@ def migrate(old):
             set_eol(get_node(new, path.rsplit('.', 1)[0]), 'modalities', MODALITIES_COMMENT)
         if path == 'references.tools.wasp':
             set_eol(get_node(new, 'references.tools'), 'wasp', WASP_MODULE_COMMENT)
+        if path == 'modules.identify_swaps.samples':
+            set_eol(get_node(new, 'modules.identify_swaps'), 'samples', MBV_SAMPLES_COMMENT)
+        if path == 'modules.identify_swaps.mbv_extra_opt_atac':
+            set_eol(get_node(new, 'modules.identify_swaps'), 'mbv_extra_opt_atac',
+                    MBV_ATAC_OPT_COMMENT)
 
     for path, order in ORDER.items():
         node = new

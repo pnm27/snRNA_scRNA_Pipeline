@@ -448,7 +448,11 @@ def bam_to_split(wildcards, config) -> str:
 # identify_swaps ------------------------------------------------------------------------
 
 def get_bam_inputs(wildcards, config):
-    
+    from .mbv import starts_at_mbv, sample_bam
+
+    # Bams that are already there (start: identify_swaps): the samples table's
+    if starts_at_mbv(config):
+        return sample_bam(config, wildcards)
     if config['modules']['identify_swaps']['mbv_inp'] == 'vireo_outs':
         return (
             f"{config['modules']['split_bams']['split_bams_dir']}"

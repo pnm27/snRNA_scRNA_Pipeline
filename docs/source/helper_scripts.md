@@ -19,7 +19,7 @@ and donors of each pool) from the lab's xlsx files. A tracker file lists the
 spreadsheets already processed.
 
 ```bash
-python helper_py_scripts/create_wet_lab_info.py sheets/batch1.xlsx sheets/batch2.xlsx \
+python3 helper_py_scripts/create_wet_lab_info.py sheets/batch1.xlsx sheets/batch2.xlsx \
     -o projdir/wet_lab_info.tsv -l files_tracker.txt -p PROJ
 ```
 
@@ -41,14 +41,14 @@ added since to a config already in the new layout. It lists the changes; the
 comments of the example config come along.
 
 ```bash
-python helper_py_scripts/migrate_config.py old_config.yaml -o new_config.yaml
+python3 helper_py_scripts/migrate_config.py old_config.yaml -o new_config.yaml
 ```
 
 A config already in the new layout, updated in place (back it up first, e.g.
 as `backups/new_config.before_<change>.yaml`, which git ignores):
 
 ```bash
-python helper_py_scripts/migrate_config.py new_config.yaml --in-place
+python3 helper_py_scripts/migrate_config.py new_config.yaml --in-place
 ```
 
 ### make_wasp_samples.py: a WASP samples table from split bams
@@ -60,7 +60,7 @@ skipped, and donors with only one modality's bam are reported. `--absolute`
 writes absolute paths.
 
 ```bash
-python helper_py_scripts/make_wasp_samples.py \
+python3 helper_py_scripts/make_wasp_samples.py \
     --cDNA 'projdir/STARsolo_split_filt_bams/final/Sample_{pool}-cDNA/{donor}.bam' \
     -o wasp_samples.tsv
 ```
@@ -69,7 +69,7 @@ Multiome, with the ATAC bams split by this pipeline (under `ATAC/`) and the
 cDNA bams from elsewhere:
 
 ```bash
-python helper_py_scripts/make_wasp_samples.py \
+python3 helper_py_scripts/make_wasp_samples.py \
     --cDNA '/path/to/rna_split/{pool}/{donor}.bam' \
     --ATAC 'projdir/STARsolo_split_filt_bams/final/ATAC/Sample_{pool}-cDNA/{donor}.bam' \
     -o wasp_samples.tsv
@@ -85,7 +85,7 @@ queue); `-n` writes it and lists the VCFs without submitting.
 (see its `--help`).
 
 ```bash
-python helper_py_scripts/create_filter_perPool_vcf.py data/vcfs/ results/filtered_vcfs/ -n
+python3 helper_py_scripts/create_filter_perPool_vcf.py data/vcfs/ results/filtered_vcfs/ -n
 ```
 
 ## After a run
@@ -98,7 +98,7 @@ named by the swap correction file: `<out_dir>/<name>.bam` (`--no_combine`:
 plan (the manifest) and writes nothing.
 
 ```bash
-python helper_py_scripts/donor_bams.py --swap swap_correction.csv \
+python3 helper_py_scripts/donor_bams.py --swap swap_correction.csv \
     --pool_column pool --donor_column vcfID --name_column individualID \
     --bams 'projdir/STARsolo_split_filt_bams/final/Sample_{pool}-cDNA/{donor}.bam' \
     --out_dir donor_bams/ --dry_run
@@ -123,7 +123,7 @@ example with two tables. `run_create_aggregate_matrix.sh` is an LSF job
 running it.
 
 ```bash
-python helper_py_scripts/create_aggregate_matrix.py final_count_matrix/ Hs_allchr_MT.txt all_pools.h5ad \
+python3 helper_py_scripts/create_aggregate_matrix.py final_count_matrix/ Hs_allchr_MT.txt all_pools.h5ad \
     --conversion_file conversion_w_gt.tsv --pool_col Sample --from_don_col Donor_name \
     --to_don_col donor --suffix w_gt --column_prefix SubID_vs_ -g GRCh38
 ```
@@ -134,7 +134,7 @@ Plots QTLtools mbv's matches of each pool's donors (`<pool>_<donor>.bamstat.txt`
 against the vireo donors, with several workers.
 
 ```bash
-python helper_py_scripts/qtltools_plot_samples_wo_gt_multiprocess.py projdir/mbv/ \
+python3 helper_py_scripts/qtltools_plot_samples_wo_gt_multiprocess.py projdir/mbv/ \
     --qtltools_suffix .bamstat.txt --vireo_out projdir/vireo/ --threads 8
 ```
 
@@ -157,7 +157,7 @@ Rule `inp_cellranger_arc_count`: sorts a pool's fastqs into gex and ATAC by
 their paths.
 
 ```bash
-python helper_py_scripts/create_inp_cellrangerArcCount.py --output P1_metadata.csv -s P1 \
+python3 helper_py_scripts/create_inp_cellrangerArcCount.py --output P1_metadata.csv -s P1 \
     projdir/fastq_files/Sample_P1-cDNA/*.fastq.gz projdir/fastq_files/Sample_P1-ATAC/*.fastq.gz
 ```
 
@@ -168,7 +168,7 @@ lab info table (`-c`: its pool, HTO name and HTO sequence columns;
 `modules: kite: columns_to_pick`).
 
 ```bash
-python helper_py_scripts/create_Feat_Barc.py projdir/wet_lab_info.tsv -o P1_FeatureBarcodes.csv \
+python3 helper_py_scripts/create_Feat_Barc.py projdir/wet_lab_info.tsv -o P1_FeatureBarcodes.csv \
     -s P1_cDNA -c unique_sample_ID hashtag ab_barcode
 ```
 
@@ -178,7 +178,7 @@ Kite rules: the HTO counts of kallisto/bustools (matrix, genes, barcodes) as an
 h5ad.
 
 ```bash
-python helper_py_scripts/create_h5ad_from_bustools.py output.mtx output.genes.txt output.barcodes.txt \
+python3 helper_py_scripts/create_h5ad_from_bustools.py output.mtx output.genes.txt output.barcodes.txt \
     -o P1_bustools.h5ad
 ```
 
@@ -188,7 +188,7 @@ Rule `run_calico_solo`: runs hashsolo on the HTO counts and keeps the cells
 passing the QC (`-m` max mito %, `-g` min genes, `-c` min cells per gene).
 
 ```bash
-python helper_py_scripts/create_h5ad_from_calico_solo.py P1_bustools.h5ad \
+python3 helper_py_scripts/create_h5ad_from_calico_solo.py P1_bustools.h5ad \
     projdir/STARsolo_outs/Sample_P1-cDNA/Solo.out/GeneFull/raw/ P1_calico_solo.h5ad gene_info.tsv \
     -m 5 -g 1000 -c 10 --mito_prefix MT-
 ```
@@ -199,7 +199,7 @@ Rule `create_inp_cellSNP`: the barcodes of a pool's good cells (from its
 count matrix, or an h5ad of an earlier run), the input of cellSNP and vireo.
 
 ```bash
-python helper_py_scripts/create_inp_cellSNP.py projdir/STARsolo_outs/Sample_P1-cDNA/Solo.out/GeneFull/raw/ \
+python3 helper_py_scripts/create_inp_cellSNP.py projdir/STARsolo_outs/Sample_P1-cDNA/Solo.out/GeneFull/raw/ \
     -o P1_barcodes.txt -m 5 -g 1000 --min_cells 10 --id2name gene_info.tsv --mito_prefix 'MT-'
 ```
 
@@ -222,7 +222,7 @@ The rules build the arguments from the config (`lib/params.py`,
 `get_params_demux`); a vireo run looks like:
 
 ```bash
-python helper_py_scripts/demul_samples.py projdir/STARsolo_outs/Sample_P1-cDNA/Solo.out/GeneFull/raw/ \
+python3 helper_py_scripts/demul_samples.py projdir/STARsolo_outs/Sample_P1-cDNA/Solo.out/GeneFull/raw/ \
     P1_vireo.h5ad gene_info.tsv --wet_lab_file projdir/wet_lab_info.tsv \
     -m 5 -g 1000 --min_cells 10 --mito_prefix 'MT-' \
     --vireo_out projdir/vireo/Sample_P1/donor_ids.tsv --stats P1_vireo_stats.tsv --pool_name P1
@@ -235,7 +235,7 @@ tools, in the same order), with the swap correction file's donors when one is
 set.
 
 ```bash
-python helper_py_scripts/demux_final.py --h5ad P1_solo.h5ad P1_vireo.h5ad \
+python3 helper_py_scripts/demux_final.py --h5ad P1_solo.h5ad P1_vireo.h5ad \
     --stats P1_solo_stats.tsv P1_vireo_stats.tsv --sources 'solo' 'vireo' --pool_name P1 \
     -o P1_final.h5ad --basic_stats P1_basic_stats.tsv --info_out P1_final_info.tsv \
     --swap_correct swap_correction.csv --swap_columns pool donor_from donor_to
@@ -247,7 +247,7 @@ Rule `collect_demux_versions`: one table of the version each pool's final h5ad
 was made from.
 
 ```bash
-python helper_py_scripts/collect_demux_versions.py --pools P1 P2 \
+python3 helper_py_scripts/collect_demux_versions.py --pools P1 P2 \
     --basic_stats P1_basic_stats.tsv P2_basic_stats.tsv -o demux_versions.tsv
 ```
 
@@ -259,7 +259,7 @@ table, with the barcodes and pool names transformed to the bams' (JSON lists
 of steps, see `transform_steps.py`).
 
 ```bash
-python helper_py_scripts/normalize_external_labels.py cellBC_vs_origin.txt external_labels.tsv \
+python3 helper_py_scripts/normalize_external_labels.py cellBC_vs_origin.txt external_labels.tsv \
     --donor_column individualID --pool_column pool --barcode_column barcode \
     --barcode_steps '[{"type": "pythonic", "operation": "split", "by": "_"}, {"type": "pythonic", "operation": "select_index", "index": -1}]'
 ```
@@ -270,7 +270,7 @@ Rule `create_inp_splitBams`: the hash file of a pool (donor, barcode), from an
 h5ad, vireo's `donor_ids.tsv`, or the external labels (`--external_pool`).
 
 ```bash
-python helper_py_scripts/create_inp_splitBam_consolidated.py projdir/vireo/Sample_P1/donor_ids.tsv \
+python3 helper_py_scripts/create_inp_splitBam_consolidated.py projdir/vireo/Sample_P1/donor_ids.tsv \
     P1_bc_hash.txt --split_by vireo
 ```
 
@@ -286,12 +286,12 @@ can be at ~5%. To see a pool's fraction on more reads, without failing:
 
 ```bash
 samtools view pool.bam | head -n 2000000 | \
-    python helper_py_scripts/check_external_barcodes.py --hash_file P1_bc_hash.txt --out /dev/null --min_fraction 0
+    python3 helper_py_scripts/check_external_barcodes.py --hash_file P1_bc_hash.txt --out /dev/null --min_fraction 0
 ```
 
 ```bash
 samtools view pool.bam | head -n 200000 | \
-    python helper_py_scripts/check_external_barcodes.py --hash_file P1_bc_hash.txt --out P1_bc_check.txt
+    python3 helper_py_scripts/check_external_barcodes.py --hash_file P1_bc_hash.txt --out P1_bc_check.txt
 ```
 
 ### create_per_donor_bams.bash: a donor's bam
@@ -327,10 +327,10 @@ The WASP stage's checks before the long jobs. `samples` (rule
 to subset your VCFs by hand with `bcftools view -S`).
 
 ```bash
-python helper_py_scripts/wasp_check_inputs.py samples --table wasp_samples.tsv --set main \
+python3 helper_py_scripts/wasp_check_inputs.py samples --table wasp_samples.tsv --set main \
     --names wasp_names.tsv --need_bam -o wasp_inputs_checked.txt
-python helper_py_scripts/wasp_check_inputs.py set-samples --table wasp_samples.tsv --set main --sets main --need_bam
-python helper_py_scripts/wasp_check_inputs.py contigs --contigs bam_contigs.txt --snp_tab geno/snp_tab.h5
+python3 helper_py_scripts/wasp_check_inputs.py set-samples --table wasp_samples.tsv --set main --sets main --need_bam
+python3 helper_py_scripts/wasp_check_inputs.py contigs --contigs bam_contigs.txt --snp_tab geno/snp_tab.h5
 ```
 
 ### wasp_donor.sh: a donor bam's WASP steps
@@ -366,7 +366,7 @@ kept out of the logs. The rest of WASP's scripts runs as it is with Python
 arguments follow it.
 
 ```bash
-python helper_py_scripts/wasp_run.py $WASP_HOME/mapping/find_intersecting_snps.py --is_sorted \
+python3 helper_py_scripts/wasp_run.py $WASP_HOME/mapping/find_intersecting_snps.py --is_sorted \
     --snp_index geno/snp_index.h5 --snp_tab geno/snp_tab.h5 --haplotype geno/haps.h5 \
     --samples samples.txt --output_dir work/P1_D1 D1.bam
 ```
@@ -383,7 +383,7 @@ bam after WASP). `--skip_duplicates` leaves out reads marked 0x400 (ATAC).
 One row per bam: ref, alt, other, ref_fraction, snps.
 
 ```bash
-python helper_py_scripts/wasp_allele_counts.py --snp_index geno/snp_index.h5 \
+python3 helper_py_scripts/wasp_allele_counts.py --snp_index geno/snp_index.h5 \
     --snp_tab geno/snp_tab.h5 --haps geno/haps.h5 --samples samples.txt \
     --bam before=to.remap.bam --bam after=remap.keep.bam -o D1.allele_counts.tsv
 ```
@@ -413,13 +413,13 @@ written (rule `wasp_stats` gives each run its own,
 `<wasp_dir>logs/wasp_stats.<YYYYmmdd_HHMMSS>.log`).
 
 ```bash
-python helper_py_scripts/wasp_stats.py parse --pool P1 --donor D1 --final_donor D1 --modality cDNA \
+python3 helper_py_scripts/wasp_stats.py parse --pool P1 --donor D1 --final_donor D1 --modality cDNA \
     --sample G1 --intersect_log D1.intersect.log --filter_log D1.filter.log \
     --flagstat_before D1.before.flagstat --flagstat_after D1.after.flagstat -o D1.stats.tsv \
     --allele_counts D1.allele_counts.tsv
-python helper_py_scripts/wasp_stats.py summarize P1/stats/*.stats.tsv \
+python3 helper_py_scripts/wasp_stats.py summarize P1/stats/*.stats.tsv \
     --stats wasp_stats.tsv --summary wasp_summary.tsv --plots wasp_plots.pdf
-python helper_py_scripts/wasp_stats.py summarize --collect wasp_bams/cDNA -o wasp_bams/cDNA \
+python3 helper_py_scripts/wasp_stats.py summarize --collect wasp_bams/cDNA -o wasp_bams/cDNA \
     --log wasp_bams/logs/wasp_stats.$(date +%Y%m%d_%H%M%S).log
 ```
 

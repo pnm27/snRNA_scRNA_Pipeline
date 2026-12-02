@@ -315,6 +315,12 @@
   - `migrate_config.py` writes `status_column: null` and `versions: null` in whole swap correction blocks
   - Dry runs: `final_versions_json`, `final_versions_map`, `final_versions_unknown`, `final_start_no_swap`; the harness reads `# says:`/`# fails:` texts starting with `-`. Unit tests: `tests/unit/test_swap_versions.py`
 - `pythonic` steps (h5ad annotations, `demul_samples_annotate_h5ad_template.json`): `lower`, `upper`, `title`, `strip`, `rstrip` and `lstrip`, allowed by the schema, returned `None`; `regex` steps' `flags` (e.g. `IGNORECASE`) were passed as a string. Both step types now live in `helper_py_scripts/transform_steps.py`, shared by `demultiplex_helper_funcs.py` and `normalize_external_labels.py`
+- QTLtools-mbv on bams that are already there, as they are: `workflow: start: identify_swaps` (with `until: identify_swaps`). No alignment, demultiplexing or split; the bams are listed in the new samples table `modules: identify_swaps: samples` (`pool`, `bam` and, optionally, `donor` (default: the pool), `modality` (`cDNA` or `ATAC`; default `cDNA`) and `bai`), e.g. the gex and ATAC bams of cellranger-arc runs of one donor each (`lib/mbv.py`; `sub_workflows.md`, `optional_inputs.md`)
+  - Outputs as before, `<mbv_out_dir><fold_struct><mbv_suffix>`; a row is found by its output's name, so pools and donors can have a `_` here. Two rows with one output, or a missing bam or bai, stop the run at planning
+  - Keys left out take the values of `new_config.example.yaml` with the new `schema/identify_swaps_defaults.yaml` on top; the schema needs `until: identify_swaps` and the table with this start
+  - ATAC rows have their own QTLtools-mbv options, `modules: identify_swaps: mbv_extra_opt_atac` (default `--filter-mapping-quality 30`; `mbv_extra_opt` is for cDNA), so both modalities go in one run: bwa-mem's mapping quality is 60 at most, and the cDNA filter (150) would drop every ATAC read. Configs without the key get the default
+  - `migrate_config.py` adds `samples: null` and `mbv_extra_opt_atac` to whole `identify_swaps` blocks
+  - Dry runs: `mbv_stage_multiome`, `mbv_stage_missing_bam`, `mbv_stage_no_samples`. Unit tests: `tests/unit/test_mbv.py`
 
 ---
 
@@ -348,6 +354,8 @@
 - ReadTheDocs search ranks the tutorials first and the API reference and development notes last (`search.ranking` in `.readthedocs.yaml`)
 - Fixed the ReadTheDocs build's warnings: a header level jump in `sub_workflows.md` and sphinx-hoverxref's `RemovedInSphinx90Warning` (ignored in `conf.py`, as its latest release still raises it)
 - New docs page `helper_scripts.md` ("Helper scripts", under Reference): each script of `helper_py_scripts/` and `helper_sh_scripts/`, what it does and an example (two for scripts with two modes), grouped as preparing inputs, after a run, run by the pipeline (the rules' own calls) and Python modules
+- Removed obsolete parts of the docs: `sub_workflows.md`'s overview (global variables in the Snakefile), its empty "List of samples" section and the "Sub-Snakemake workflows" table of old file names (`*.snkmk`, `pheno_demux3`, `split_bams_gt`, `snv_aware_align`), now the files of `rules/`; `complex_tutorials.md`'s screenshots of the old flat config and its placeholder sections, now a table of the config's five sections; `set_up.md`'s anaconda3/2018.12 and Python 3.9.5 notes, now Snakemake ≥ 8.25, `envs/` and a dry run first; `python` → `python3` in `helper_scripts.md`
+- `sub_workflows.md`, "Selectable Modules": the `start` values and every `start` / `until` pair with the stages it runs; the "Module description" table of old `last_step` names (placeholder rows) is now "Stages": what each stage does, its outputs, rule files and config blocks
 
 ---
 

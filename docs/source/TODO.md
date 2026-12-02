@@ -55,7 +55,6 @@ The WASP stage (`until: wasp` / `start: wasp`, see CHANGELOG) covers sc/snRNA-se
   - [ ] Multi-VCF
 - [ ] `workflow: start: split_bams` with `split_by: input` `raw` or `h5ad` (outputs of an earlier demultiplexing run). `final` is done (pools and versions from the swap correction file, see CHANGELOG).
 - [ ] Per-donor bams named by the swap correction file as a pipeline stage: `helper_py_scripts/donor_bams.py` is stand-alone for now (see `sub_workflows.md`). Proposed: `workflow: until: donor_bams` after `split_bams`, reading `modules: demultiplex: swap_correction` (`pool_column`, `donor_from` as the split bam's donor, `status_column`) with new `modules: split_bams` keys `name_column` (e.g. individualID), `combine` (yes / no: `--no_combine`) and `keep_apart` (columns); one job per output bam, known from the swap file without a checkpoint. With `split_by: input: final` the split bams are already named `donor_to`, so the name column is the only rename left
-- [ ] `workflow: start: identify_swaps`: run QTLtools-mbv on per-donor bams that are already there.
 - [ ] Multiome with `gt_check: yes`: the ATAC bams are split too (`split_bams: modalities`), but only the cDNA ones are used (QTLtools-mbv); check whether ATAC gt_check bams are of use, or skip them.
 - [ ] Multiome: split bams by the ATAC demultiplexing instead of the cDNA one, per dataset (for some, vireo's ATAC assignment is the better one; cDNA stays the default). Now `{modality}` in `split_bams`' `fold_struct_hash` / `fold_struct_bams` / `fold_struct_donor` is always filled with `cDNA` (`lib/utils.py`: `SPLIT_MODALITY`, `apply_split_modality`). Where cDNA is chosen today:
   - `raw` input: `create_inp_splitBams` reads vireo's `donor_ids.tsv` of `raw_output(...).replace('{modality}', SPLIT_MODALITY)` (`rules/split_bams.smk`)
@@ -89,7 +88,6 @@ The WASP stage (`until: wasp` / `start: wasp`, see CHANGELOG) covers sc/snRNA-se
 
 ## Documentation
 
-- [ ] `sub_workflows.md`: the Module description table still lists the old `last_step` values (and its rows are placeholders); describe the stages of `workflow: until` instead.
 - [ ] Add tutorials (they wait on items in Needs your input):
   - Pooled snRNA-seq and scRNA-seq with multiple wildcards (the YAML input of `input_processing.smk` is still being reworked)
   - Double HTOs (see the double- and multi-HTO items)

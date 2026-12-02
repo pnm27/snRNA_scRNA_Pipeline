@@ -1,0 +1,10 @@
+# start: identify_swaps needs the samples table (and until: identify_swaps)
+# standalone:
+# setup: rm projdir/fastq_files.txt
+# fails: start: identify_swaps runs QTLtools-mbv on the bams of the MBV samples table
+workflow:
+  start: identify_swaps
+  until: wasp
+modules:
+  identify_swaps:
+    ref_vcf: outdir/reference.vcf.gz

@@ -6,7 +6,7 @@ Besides the fastqs and the references, some stages read tables or files that you
 
 | Input | Config key | Read by | Needed when |
 |---|---|---|---|
-| [Fastq list](#fastq-list) | `experiment: inputs: select_fastqs` | every run from the fastqs | `workflow: start: align` (not read with `start: split_bams` or `wasp`) |
+| [Fastq list](#fastq-list) | `experiment: inputs: select_fastqs` | every run from the fastqs | `workflow: start: align` (not read with `start: split_bams`, `identify_swaps` or `wasp`) |
 | [Wet-lab sheet](#wet-lab-sheet) | `experiment: inputs: wet_lab_info` | `kite` (HTO counts), `hashsolo` demultiplexing | HTO runs (`experiment: hto: enabled`, `demultiplexing: method: solo` or `both`) |
 | [Pool info (vcf_info)](#pool-info-vcf_info) | `modules: gt_demux: vcf_info` | cellSNP, vireo, STARsolo's WASP mode | genotype demultiplexing (`method: vireo` or `both`); `STARsolo: wasp` |
 | [All-donor VCF](#all-donor-vcf) | `modules: gt_demux: donors_per_pool_file` | vireo | genotyped runs with a 2-column `vcf_info` |
@@ -18,6 +18,7 @@ Besides the fastqs and the references, some stages read tables or files that you
 | [Pools table (bams.tsv)](#pools-table-bamstsv) | `modules: split_bams: split_by: external: pools` | `split_bams` | `start: split_bams` with bams outside the aligner's folders |
 | [Split-bam donor-name converter](#split-bam-donor-name-converter) | `modules: split_bams: donor_name_converter` | `split_bams` | per-donor bams should carry other names |
 | [Reference genotypes for MBV](#reference-genotypes-for-mbv) | `modules: identify_swaps: ref_vcf` | `identify_swaps` (QTLtools mbv) | `workflow: until: identify_swaps` |
+| [MBV samples table (mbv_samples.tsv)](#mbv-samples-table-mbv_samplestsv) | `modules: identify_swaps: samples` | `identify_swaps` | `workflow: start: identify_swaps` |
 | [WASP samples table (wasp_samples.tsv)](#wasp-samples-table-wasp_samplestsv) | `modules: wasp: samples` | `wasp` | `workflow: until: wasp` or `start: wasp` |
 | [WASP sample names](#wasp-sample-names) | `modules: wasp: sample_names` | `wasp` | donors were swap-corrected (`final_donor`), or pools or donors aren't named as in the genotypes, and the samples table leaves `final_donor` / `vcfID` empty |
 | [WASP genotype sets](#wasp-genotype-sets) | `modules: wasp: genotypes` | `wasp` | `workflow: until: wasp` or `start: wasp` |
@@ -32,7 +33,7 @@ General rules for the tables:
 
 ## Fastq list
 
-`experiment: inputs: select_fastqs`. Required with `workflow: start: align`; not read when the run starts at `split_bams` or `wasp`.
+`experiment: inputs: select_fastqs`. Required with `workflow: start: align`; not read when the run starts at `split_bams`, `identify_swaps` or `wasp`.
 
 A text file, one pool per line, as its fastq folder name (`-cDNA` is removed to get the `{pool}` name). An optional second column (tab-separated) gives the RAM (in MB) STAR needs for that pool; empty means the default. Lines starting with `#` and empty lines are skipped.
 
@@ -42,7 +43,7 @@ Sample_P2-cDNA	64000
 # Sample_P3-cDNA	(skipped)
 ```
 
-The fastqs are looked up in `experiment: inputs: fastqs_dir` (per modality) with the aligner's `fold_struct` and `R1_suffix` / `R2_suffix`. See [Wildcard Processing](sub_workflows.md#wildcard-processing) for the YAML and directory forms.
+The fastqs are looked up in `experiment: inputs: fastqs_dir` (per modality) with the aligner's `fold_struct` and `R1_suffix` / `R2_suffix`. The YAML and directory forms of this list are still being reworked (see TODO).
 
 ## Wet-lab sheet
 
@@ -231,7 +232,30 @@ GENO_0002,R7654321
 
 ## Reference genotypes for MBV
 
-`modules: identify_swaps: ref_vcf`. A bgzipped, indexed VCF with the genotypes of the expected donors. QTLtools mbv checks each per-donor bam against all of them, which shows sample swaps. The bams are the run's split bams (`mbv_inp: vireo_outs`); otherwise, `mbv_inp` is a path template of other bams.
+`modules: identify_swaps: ref_vcf`. A bgzipped, indexed VCF with the genotypes of the expected donors. QTLtools mbv checks each per-donor bam against all of them, which shows sample swaps. The bams are the run's split bams (`mbv_inp: vireo_outs`); otherwise, `mbv_inp` is a path template of other bams. With `workflow: start: identify_swaps` they are the bams of the [MBV samples table](#mbv-samples-table-mbv_samplestsv).
+
+## MBV samples table (mbv_samples.tsv)
+
+`modules: identify_swaps: samples`. Required for `workflow: start: identify_swaps`: the bams QTLtools mbv checks as they are, with no split (bams of one donor each). Tab-separated, or comma-separated for `.csv`, with one row per bam:
+
+| column | required | |
+|---|---|---|
+| `pool` | always | pool or sample (no `/`) |
+| `bam` | always | the bam (coordinate-sorted) |
+| `donor` | no | the donor (no `/`). Empty, or no column: the pool |
+| `modality` | no | `cDNA` or `ATAC` (any case). Empty, or no column: `cDNA` |
+| `bai` | no | default `<bam>.bai` |
+
+```text
+pool	modality	bam
+S1	cDNA	/path/to/S1/outs/gex_possorted_bam.bam
+S1	ATAC	/path/to/S1/outs/atac_possorted_bam.bam
+```
+
+- One row per pool, donor and modality: each gives one output, `<mbv_out_dir><fold_struct><mbv_suffix>` (by default `S1_S1_cDNA.bamstat.txt`).
+- ATAC rows take the options of `mbv_extra_opt_atac` (default `--filter-mapping-quality 30`) instead of `mbv_extra_opt`, so both modalities go in one table and one run.
+- A missing bam or bai stops the run, with all of them listed.
+- See [QTLtools-mbv on existing bams](sub_workflows.md#qtltools-mbv-on-existing-bams).
 
 ## WASP samples table (wasp_samples.tsv)
 

@@ -1,0 +1,28 @@
+# Defaults of a 'workflow: start: identify_swaps' run (lib/config_defaults.py):
+# QTLtools-mbv on bams that are already there, as they are (no split), e.g.
+# the bams of cellranger, cellranger-arc or STARsolo runs of one donor each,
+# or per-donor bams split earlier. They go over new_config.example.yaml, and
+# the run's config goes over both, so it needs only what differs, e.g.
+#
+#   workflow:
+#     start: identify_swaps
+#     until: identify_swaps
+#   modules:
+#     identify_swaps:
+#       samples: mbv_samples.tsv      # pool, bam[, donor, modality, bai]
+#       ref_vcf: /path/to/genotypes.vcf.gz
+#       mbv_out_dir: projdir/qtltools_mbv/
+#
+# (docs/source/sub_workflows.md, QTLtools-mbv on existing bams). No
+# alignment, demultiplexing, split or alignment metrics are run.
+workflow:
+  start: identify_swaps
+  until: identify_swaps
+  picard_metrics: null
+  gt_check: no
+experiment:
+  demultiplexing:
+    method: null
+modules:
+  identify_swaps:
+    mbv_out_dir: projdir/qtltools_mbv/

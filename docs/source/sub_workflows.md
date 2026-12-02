@@ -1,141 +1,115 @@
 # Overview of the Pipeline
-To set up the pipeline for projects, the following setups need to be performed:
+To set up the pipeline for a project:
 
-1. Setting up wildcards for the project (see {ref}`how <sub_workflows:Wildcard Processing>`).
-2. According to the experiment select a module (module options).
-3. As required and wherever possible, setup the folder structures for different programs.
-4. Check and modify parameters of the programs to be run (in new_config.yaml file).
-   1. (Currently) make sure all required python and R packages are present.
-5. Change global variables as required (in Snakefile - check).
+1. List the pools to run (see {ref}`how <sub_workflows:Wildcard Processing>`).
+2. Pick what the run does: `workflow: aligner`, `start` and `until` (see {ref}`Selectable Modules <sub_workflows:Selectable Modules>`).
+3. Set the folder structures (`fold_struct*`) and output dirs of the stages that run, in their `modules:` block.
+4. Check the parameters of the programs to be run (`new_config.yaml`; `new_config.example.yaml` has every key).
+5. Do a dry run (`snakemake -n`) and check its jobs and paths.
 
 # Wildcard Processing
-For the purpose of creating wildcards a list of samples to be processed is provided to the pipeline. There are 3 ways to achieve this:
+The `{pool}` wildcard takes its values from one list file, which depends on where the run starts:
 
-- list of samples/pools (as a folder structure)
-- yaml file containing the list of samples/pools
-- Directory containing input files
+| `workflow: start` | Pools (and donors) come from |
+|---|---|
+| `align` | the [fastq list](optional_inputs.md#fastq-list) (`experiment: inputs: select_fastqs`): a text file with one pool per line, as its fastq folder name |
+| `split_bams` | the pools of the [external labels](optional_inputs.md#external-donor-labels), the [pools table](optional_inputs.md#pools-table-bamstsv) or the [swap correction file](optional_inputs.md#swap-correction-file) |
+| `identify_swaps` | the rows of the [MBV samples table](optional_inputs.md#mbv-samples-table-mbv_samplestsv) |
+| `wasp` | the rows of the [WASP samples table](optional_inputs.md#wasp-samples-table-wasp_samplestsv) |
 
-## List of samples
+The `{donor}` wildcard of the per-donor stages is known only once a pool's cells have their donors (checkpoint `create_inp_splitBams`), or from the samples tables. `{modality}` is `cDNA`, and also `ATAC` for multiome and `HTO` for the hashing libraries.
 
-
-
-``` {currentmodule} helper_py_scripts/
-
-```
-
-This pipeline has many combinations of the aforementioned programs as a built-in set that can be executed using specific keywords.
+A YAML file or a directory as `select_fastqs` (several wildcards) is still being reworked (see TODO).
 
 ```{eval-rst}
 .. _selectable-modules:
 ```
 
 # Selectable Modules
-What a run does is set by `workflow: aligner`, `workflow: start` and `workflow: until` in the config:
+What a run does is set by three keys of `workflow` in the config:
 
-- `aligner`: `STARsolo`, `cellranger` (cellranger count) or `cellranger_arc` (cellranger-arc count, multiome)
-- `start`: the first stage to run: `align` (from the fastqs) or `split_bams` (split bams that are already there by donor labels from outside the pipeline; see [Splitting bams by external donor labels](#splitting-bams-by-external-donor-labels))
-- `until`: the last stage to run. The alignment is always a target (unless `start: split_bams`): the indexed bam, or Picard's metrics when `workflow: picard_metrics` is set (STARsolo only).
+- `aligner`: `STARsolo`, `cellranger` (cellranger count) or `cellranger_arc` (cellranger-arc count, multiome).
+- `start`: the first stage to run.
+- `until`: the last stage to run.
 
-| `until` | Stages run |
-|---|---|
-| `align` | alignment (or Picard's metrics) |
-| `cellsnp` | alignment, cellSNP's pileup |
-| `demux` | alignment, demultiplexing (`experiment: demultiplexing: method`) |
-| `split_bams` | alignment, demultiplexing, per-donor bams |
-| `identify_swaps` | alignment, demultiplexing, per-donor bams, QTLtools-mbv |
+The stages have a fixed order, and a run does the ones from `start` to `until` (see [Stages](#stages) for what each does):
 
-Multi-VCF runs (one vireo run per vcf column of `vcf_info`) set `experiment: demultiplexing: genotype: multi_vcf: true`.
-
-`helper_py_scripts/migrate_config.py` converts configs with the earlier `last_step` (e.g. `STARsolo_gt_demux_identify_swaps` → `aligner: STARsolo`, `until: identify_swaps`). The module names in the table below are those `last_step` values.
-
-## Module description
-
-```{list-table} Modules_info
-:header-rows: 1
-:name: module-info-table
-
-* - Module Name
-  - Module Info
-  - Sub Worflows Involved
-* - all
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - all_multi_vcf
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_kb_solo
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_gt_demux
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_split_bams
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_split_bams_gt_demux
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_split_bams_gt_demux_multi_vcf
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_gt_demux_multi_vcf
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_cellsnp
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_gt_demux_identify_swaps
-  - module_info (more desc in its own file)
-  - sub_wkfl
-* - starsolo_resolve_swaps_gt_demux
-  - module_info (more desc in its own file)
-  - sub_wkfl
+```text
+align → cellsnp → demux → split_bams → identify_swaps
+                                     → wasp
 ```
+
+`identify_swaps` and `wasp` both follow `split_bams`; neither runs the other.
+
+## `start`
+
+| `start` | Begins with | Reads |
+|---|---|---|
+| `align` | the fastqs | the fastq list (`experiment: inputs: select_fastqs`) |
+| `split_bams` | pooled bams that are already there | donor labels from outside the pipeline (`split_by: input: external`) or the swap correction file (`split_by: input: final`); the bams in the aligner's folders, or a pools table |
+| `identify_swaps` | bams that are already there, checked as they are (one donor each) | the MBV samples table (`modules: identify_swaps: samples`) |
+| `wasp` | per-donor bams that are already there | the WASP samples table (`modules: wasp: samples`) |
+
+With a `start` other than `align`, no fastq list is read and keys left out of the config take the values of `new_config.example.yaml`, with the defaults of that start on top (`schema/split_bams_defaults.yaml`, `identify_swaps_defaults.yaml`, `wasp_defaults.yaml`).
+
+## `start` and `until` together
+
+| `start` | `until` | Stages run |
+|---|---|---|
+| `align` | `align` | alignment (or Picard's metrics) |
+| `align` | `cellsnp` | alignment, cellSNP's pileup |
+| `align` | `demux` | alignment, demultiplexing |
+| `align` | `split_bams` | alignment, demultiplexing, per-donor bams |
+| `align` | `identify_swaps` | alignment, demultiplexing, per-donor bams, QTLtools-mbv |
+| `align` | `wasp` | alignment, demultiplexing, per-donor bams, WASP |
+| `split_bams` | `split_bams` | per-donor bams |
+| `split_bams` | `identify_swaps` | per-donor bams, QTLtools-mbv |
+| `split_bams` | `wasp` | per-donor bams, WASP |
+| `identify_swaps` | `identify_swaps` | QTLtools-mbv |
+| `wasp` | `wasp` | WASP |
+
+Any other pair stops the run at the config check, with the reason.
+
+- **Alignment as a target.** From `start: align`, the alignment is always a target: the indexed bam, or Picard's metrics when `workflow: picard_metrics` is set (STARsolo only).
+- **Demultiplexing.** `until` `split_bams`, `identify_swaps` and `wasp` from `start: align` need `experiment: demultiplexing: method` (`solo`, `vireo` or `both`). With external labels (`split_by: input: external`) the donors come from the labels and the demultiplexing is skipped. With `start: split_bams` and `split_by: input: final`, only the final h5ad of each pool is made before the split.
+- **Genotype check or final bams.** `workflow: gt_check: yes` splits bams for the genotype check (the whole bam, or one chromosome); `no` splits the cell-filtered bams. `until: wasp` needs `no`.
+- **Multiome.** With `aligner: cellranger_arc`, bams are split by the cDNA labels; `split_bams: modalities: [cDNA, ATAC]` splits the ATAC bams too. After a split, QTLtools-mbv reads the cDNA bams only; `start: identify_swaps` takes either modality.
+- **Multi-VCF runs** (one vireo run per vcf column of `vcf_info`) set `experiment: demultiplexing: genotype: multi_vcf: true`, and go up to `until: demux`.
+
+`helper_py_scripts/migrate_config.py` converts configs with the earlier `last_step` (e.g. `STARsolo_gt_demux_identify_swaps` → `aligner: STARsolo`, `until: identify_swaps`).
+
+## Stages
+
+| Stage | What it does | Outputs | Rules (`rules/`) | Config (`modules:`) |
+|---|---|---|---|---|
+| `align` | Aligns each pool's fastqs with the `aligner` and indexes the bam. STARsolo runs can add Picard's GC-bias and RNA-seq metrics (`workflow: picard_metrics`). | one bam and count matrix per pool (two bams for multiome: gex and ATAC) | `STARsolo.smk`, `cellranger.smk`, `picard_metrics.smk` | `STARsolo`, `cellranger`, `cellranger_arc`, `picard` |
+| `cellsnp` | cellSNP's pileup of each pool's cells over the SNPs of the VCF. With `until: cellsnp` it's the last step; `demux` with vireo runs it too. | cellSNP's folder per pool | `genotype_demux.smk` | `gt_demux` |
+| `demux` | Assigns each cell to a donor: hashsolo on the HTO counts (kite; `method: solo`), vireo on cellSNP's pileup (`vireo`), or both. | an h5ad per tool, the final h5ad of each pool (`Donor_final`) and `final_demux_versions.tsv`; see [Demultiplexing outputs](#demultiplexing-outputs) | `kite.smk`, `calico_solo_demux.smk`, `genotype_demux.smk`, `demultiplex.smk` | `kite`, `hashsolo`, `gt_demux`, `demultiplex` |
+| `split_bams` | Splits each pool's bam into one bam per donor, by this run's demultiplexing, the final h5ad or external labels. | `<split_bams_dir>gt_check/` or `final/`, one bam per pool and donor | `split_bams.smk` | `split_bams` |
+| `identify_swaps` | QTLtools-mbv: matches each per-donor bam against every genotype of `ref_vcf`, which shows sample swaps. | `<mbv_out_dir>{pool}_{donor}_{modality}.bamstat.txt` | `identify_swaps.smk` | `identify_swaps` |
+| `wasp` | WASP: removes the reads of each per-donor bam that map differently with the other allele (cDNA: STAR; ATAC: bwa-mem). The joined stats are a run of their own (target `wasp_stats`). | `<wasp_dir><modality>/<pool>/<final_donor>.after_wasp.bam` and its stats | `wasp/common.smk`, `wasp/rna.smk`, `wasp/atac.smk` | `wasp` |
+
+More on each: [Splitting existing bams by the versions of the swap correction file](#splitting-existing-bams-by-the-versions-of-the-swap-correction-file), [Splitting bams by external donor labels](#splitting-bams-by-external-donor-labels), [ATAC bams of multiome](#atac-bams-of-multiome-split-per-donor), [QTLtools-mbv on existing bams](#qtltools-mbv-on-existing-bams) and [WASP filtering of per-donor bams](#wasp-filtering-of-per-donor-bams).
 
 # Sub-Snakemake workflows
-This pipeline divides each module into its self-contained individual workflows. These are:
+The `Snakefile` checks the config and includes one rules file per part of the pipeline (`rules/`):
 
-```{list-table} Sub_Snakemake_workflows_table
-:header-rows: 1
-:name: sub_smk-info-table
-
-* - Name of Workflow
-  - Description
-* - resources.snkmk 
-  - It contains memory (in MB per thread) and time requirements (in minutes) for each rule.
-* - calico_solo_demux.snkmk 
-  - It contains hashsolo rule.
-* - split_bams.snkmk [^consol]
-  - It contains rules needed to split pooled bams into individual bams dependent on output
-  produced by either hashsolo or vireoSNP using custom scripts.
-* - input_processing.snkmk 
-  - It contains rules that collects values for all the wildcards.
-* - STARsolo.snkmk 
-  - It contains rules for STARsolo.
-* - produce_targets.snkmk 
-  - It contains the **rule all** and the needed functions.
-* - snv_aware_align.snkmk [^not-yet]
-  - **This might be removed soon**
-* - kite.snkmk  
-  - It contains rules for the [kite](https://github.com/pachterlab/kite#kite-kallisto-indexing-and-tag-extraction) workflow.
-* - picard_metrics.snkmk 
-  - It contains rules for all PICARD metrics (GCBiasMetrics and RNAseqMetrics).
-* - pheno_demux3.snkmk 
-  - It contains rules for the cellSNP-vireoSNP pipeline.
-* - split_bams_gt.snkmk [^consol]
-  - It contains rules needed to split pooled bams into individual bams dependent on output produced by vireo.
-* - demultiplex.smk
-  - It contains the rules that create an h5ad per demultiplexing tool (`demux_run_<tool>`) and the final h5ad of each pool (`demux_final`). See [Demultiplexing outputs](#demultiplexing-outputs).
-* - identify_swaps.snkmk 
-  - It contains rules for identifying swaps using QTLtools-mbv.
-```
-
-[^consol]: Consolidating into one
-
-[^not-yet]: Not yet implemented
+| File | Rules |
+|---|---|
+| `input_processing.smk` | Reads the list of pools (the values of the wildcards). |
+| `produce_targets.smk` | The targets of **rule all**: the stages from `workflow: start` to `until`. |
+| `resources.smk` | Memory (MB), time (minutes) and cores of every rule, in one table; `execution: resources` in the config overrides them. |
+| `STARsolo.smk` | STARsolo and the bam index. |
+| `cellranger.smk` | cellranger count and cellranger-arc count (multiome). |
+| `picard_metrics.smk` | Picard's GC-bias and RNA-seq metrics (STARsolo runs). |
+| `kite.smk` | The [kite](https://github.com/pachterlab/kite#kite-kallisto-indexing-and-tag-extraction) workflow: HTO counts. |
+| `calico_solo_demux.smk` | hashsolo. |
+| `genotype_demux.smk` | cellSNP and vireoSNP. |
+| `demultiplex.smk` | An h5ad per demultiplexing tool (`demux_run_<tool>`) and the final h5ad of each pool (`demux_final`). See [Demultiplexing outputs](#demultiplexing-outputs). |
+| `split_bams.smk` | Per-donor bams from the pooled bams, by hashsolo's or vireo's donors, the final h5ad or external labels; one set of rules per modality. |
+| `identify_swaps.smk` | QTLtools-mbv. |
+| `wasp/common.smk`, `wasp/rna.smk`, `wasp/atac.smk` | WASP filtering of per-donor bams (cDNA: STAR; ATAC: bwa-mem). |
+| `deeptools.smk` | `multiBamSummary` and `plotCorrelation`; not a stage of `workflow: until`. |
 
 # Demultiplexing outputs
 
@@ -319,6 +293,51 @@ python3 helper_py_scripts/donor_bams.py --swap final_swap_correction.csv \
 - `--keep_apart tissue`: merge only the bams that also share these columns (the same donor from different tissues or conditions), as `<name>_<tissue>.bam`
 - `--no_combine`: never merge; each bam is linked to `<out_dir>/<name>/<pool>.bam`
 - `--dry_run` prints the plan; otherwise it is written to `<out_dir>/manifest.tsv` (output, action: link / copy / merge / dropped, source bams, pools, donors). Missing bams are all listed before anything is written; bams with different references (`@SQ`) aren't merged; outputs that exist are kept unless `--force`
+
+## QTLtools-mbv on existing bams
+
+`workflow: start: identify_swaps` (with `until: identify_swaps`) runs QTLtools-mbv on bams that are already there, as they are: no alignment, demultiplexing or split, and no donor labels. Each bam of the samples table (`modules: identify_swaps: samples`) is checked against every genotype of `ref_vcf`. It is for bams of one donor each, e.g. the bams of cellranger, cellranger-arc or STARsolo runs of samples that weren't pooled, or per-donor bams split earlier. A pooled bam of several donors matches none of them well; split it first (`start: split_bams`, `until: identify_swaps`).
+
+The samples table, tab-separated (or comma-separated for `.csv`), one row per bam:
+
+| column | |
+|---|---|
+| `pool` | the pool (or sample); no `/` |
+| `bam` | the bam, coordinate-sorted and indexed |
+| `donor` | optional: the donor; no `/`. Empty, or no column: the pool |
+| `modality` | optional: `cDNA` or `ATAC` (any case). Empty, or no column: `cDNA` |
+| `bai` | optional; default `<bam>.bai` |
+
+Multiome samples of one donor each, both bams of cellranger-arc:
+
+```text
+pool	modality	bam
+S1	cDNA	/path/to/S1/outs/gex_possorted_bam.bam
+S1	ATAC	/path/to/S1/outs/atac_possorted_bam.bam
+S2	cDNA	/path/to/S2/outs/gex_possorted_bam.bam
+S2	ATAC	/path/to/S2/outs/atac_possorted_bam.bam
+```
+
+```yaml
+workflow:
+  start: identify_swaps
+  until: identify_swaps
+
+modules:
+  identify_swaps:
+    samples: mbv_samples.tsv
+    ref_vcf: /path/to/genotypes.vcf.gz       # bgzipped, indexed
+    mbv_out_dir: projdir/qtltools_mbv/
+    mbv_extra_opt: "--filter-mapping-quality 150"      # cDNA rows; null: none
+    mbv_extra_opt_atac: "--filter-mapping-quality 30"  # ATAC rows; null: none
+```
+
+That can be the whole config: keys left out take the values of `new_config.example.yaml`, with `schema/identify_swaps_defaults.yaml` on top (no demultiplexing, Picard metrics or genotype-check split). No fastq list is read, and `workflow: aligner` and `mbv_inp` aren't used.
+
+- Each row's output is `<mbv_out_dir><fold_struct><mbv_suffix>`, with its pool, donor and modality in `fold_struct`: by default `<mbv_out_dir>S1_S1_cDNA.bamstat.txt` and `S1_S1_ATAC.bamstat.txt` above (the donor is the pool). Two rows can't have the same output.
+- Pool and donor names can have a `_` here (not in runs that split the bams, where the rule's `{pool}` can't).
+- A missing bam or bai stops the run at planning, all listed.
+- cDNA and ATAC rows go in one run, each with its own options: `mbv_extra_opt` for cDNA and `mbv_extra_opt_atac` for ATAC. They differ in the mapping quality filter. STAR gives uniquely mapped reads 255, so the cDNA default keeps those (`--filter-mapping-quality 150`). bwa-mem, which aligns cellranger-arc's ATAC reads, gives 60 at most, so the ATAC default is 30, the threshold cellranger-arc uses for its fragments.
 
 ## WASP filtering of per-donor bams
 

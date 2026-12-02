@@ -10,7 +10,7 @@ class RunSettings:
     """What this run does: the 'workflow' and 'experiment' keys the rules
     branch on (checked by schema/config.schema.yaml), read in one place."""
     aligner: Optional[str]          # starsolo, cellranger or cellranger_arc
-    start: Optional[str]            # first stage: align or split_bams
+    start: Optional[str]            # first stage: align, split_bams, identify_swaps or wasp
     until: Optional[str]            # last stage (rules/produce_targets.smk)
     method: Optional[str]           # solo, vireo, both or None
     add_to_previous: Optional[str]  # tool of the earlier run added to

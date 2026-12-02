@@ -72,57 +72,18 @@ The pipeline can be visualized as:
 
 ## Preparing target files
 
-Firstly, we need to create a list of file structure (derived from our fastq files), which will be used by the rule input_processing(add link here) to read in wildcards
-
-### Fastq File Structure
-
-asdasd
+Firstly, we need a list of the pools to run (derived from our fastq files): the [fastq list](optional_inputs.md#fastq-list), from which `rules/input_processing.smk` reads the `{pool}` wildcard.
 
 ## Configuration File
 
-To begin with, any utilisation of this pipeline starts with setting up the configuration file *new_config.yaml*
+Any use of this pipeline starts with the configuration file *new_config.yaml* (`new_config.example.yaml` has every key, with comments). It has five sections:
 
-This yaml config file (new_config.yaml) has all relevant options for each rule present in this pipeline. Furthermore, this file has been sectioned, through comments, into separate sub-workflow modules in a way containing rule-specific options/parameters (ocurring in the order of their appearance in the sub-workflow scripts). Typically, there are certain parameters that need not be changed irrespective of the project the pipeline is being used for
+| Section | What it holds |
+|---|---|
+| `references` | genomes, barcode whitelists, regions and the tools' env modules |
+| `workflow` | what to run: `aligner`, `start`, `until`, `picard_metrics`, `gt_check` (see {ref}`selectable modules <sub_workflows:Selectable Modules>`) |
+| `experiment` | what was sequenced and how it's multiplexed: the fastq inputs, HTOs, the demultiplexing method and its `run_tag`, QC thresholds |
+| `modules` | one block per tool or stage: its parameters, output dirs and folder structures (`fold_struct*`) |
+| `execution` | per-rule overrides of the resources in `rules/resources.smk` |
 
-### Common (project-specific) parameters
-
-The following pictures showcase parameters that are only project-specific.
-
-#### DAG control and project info params
-
-:::{figure-md}
-![fig1](../../images/new_config1.png)
-
-new_config.yaml (Part 1)
-:::
-
-#### Folder structures
-
-:::{figure-md}
-![fig2](../../images/new_config2.png)
-
-new_config.yaml (Part 2)
-:::
-
-#### Extra Info (can be removed soon!)
-
-:::{figure-md}
-![fig3](../../images/new_config3.png)
-
-new_config.yaml (Part 3)
-:::
-
-#### Module selector
-
-**workflow: aligner** and **workflow: until**:
-    The aligner and the last stage to run (see {ref}`selectable modules <sub_workflows:Selectable Modules>`)
-
-## Project-specific changes to rules
-
-## Changes to executor script
-
-Finally we have to setup the 2 executor scripts:
-
-..Snakefile:
-
-
+The config is checked against `schema/config.schema.yaml` at the start of every run; [Config caveats](config_caveats.md) lists the keys that depend on each other. A config with the earlier flat layout (`last_step`) is converted by `helper_py_scripts/migrate_config.py`.
