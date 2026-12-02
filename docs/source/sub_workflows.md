@@ -308,6 +308,7 @@ The samples table, tab-separated (or comma-separated for `.csv`), one row per ba
 | `modality` | optional: `cDNA` or `ATAC` (any case). Empty, or no column: `cDNA` |
 | `bai` | optional; default `<bam>.bai` |
 
+`helper_py_scripts/make_wasp_samples.py --mbv` writes this table from the bams' path patterns (see [Helper scripts](helper_scripts.md)).
 Multiome samples of one donor each, both bams of cellranger-arc:
 
 ```text

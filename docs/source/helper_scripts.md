@@ -51,7 +51,7 @@ as `backups/new_config.before_<change>.yaml`, which git ignores):
 python3 helper_py_scripts/migrate_config.py new_config.yaml --in-place
 ```
 
-### make_wasp_samples.py: a WASP samples table from split bams
+### make_wasp_samples.py: a WASP or MBV samples table from bams
 
 Lists per-donor bams as the WASP samples table (`modules: wasp: samples`, for a
 `start: wasp` run; see [the WASP samples table](optional_inputs)). Each modality
@@ -74,6 +74,21 @@ python3 helper_py_scripts/make_wasp_samples.py \
     --ATAC 'projdir/STARsolo_split_filt_bams/final/ATAC/Sample_{pool}-cDNA/{donor}.bam' \
     -o wasp_samples.tsv
 ```
+
+`--mbv` writes the [MBV samples table](optional_inputs.md#mbv-samples-table-mbv_samplestsv)
+of a `start: identify_swaps` run instead (default `mbv_samples.tsv`). `{donor}` is
+then optional: without it the table has no donor column, so the donor is the pool.
+For the bams of cellranger-arc runs of one donor each:
+
+```bash
+python3 helper_py_scripts/make_wasp_samples.py --mbv \
+    --cDNA '/path/to/{pool}/outs/gex_possorted_bam.bam' \
+    --ATAC '/path/to/{pool}/outs/atac_possorted_bam.bam' \
+    -o mbv_samples.tsv
+```
+
+A wildcard can be in a pattern more than once, with the same value each time
+(e.g. STARsolo's `Sample_{pool}-cDNA/{pool}-cDNA_Aligned.sortedByCoord.out.bam`).
 
 ### create_filter_perPool_vcf.py and filter_perPool_vcf.bash: filtered per-pool VCFs
 

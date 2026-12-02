@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(REPO, "helper_py_scripts"))
 sys.path.insert(0, REPO)
 from make_wasp_samples import find_bams
 from lib.wasp import read_samples_table
+from lib import mbv
 
 SPLIT = "split/final"
 CDNA = SPLIT + "/Sample_{pool}-cDNA/{donor}.bam"
@@ -84,3 +85,52 @@ def test_absolute(bams):
 def test_no_match(bams):
     out = run(bams, "--ATAC", "nowhere/{pool}/{donor}.bam")
     assert out.returncode != 0 and "No ATAC bams match" in out.stderr
+
+
+# --mbv: the samples table of 'workflow: start: identify_swaps' -----------------
+ARC_GEX = "arc/{pool}/outs/gex_possorted_bam.bam"
+ARC_ATAC = "arc/{pool}/outs/atac_possorted_bam.bam"
+
+
+def test_mbv_table_without_donor(tmp_path):
+    """Bams of cellranger-arc runs of one donor each: no {donor}, so no
+    donor column, and the pipeline takes the pool as the donor."""
+    touch_bams(tmp_path, [ARC_GEX.format(pool=p) for p in ("S1", "S2")])
+    touch_bams(tmp_path, [ARC_ATAC.format(pool="S1")])
+    out = run(tmp_path, "--mbv", "--cDNA", ARC_GEX, "--ATAC", ARC_ATAC)
+    assert out.returncode == 0, out.stderr
+    lines = (tmp_path / "mbv_samples.tsv").read_text().splitlines()
+    assert lines == ["pool\tmodality\tbam",
+                     f"S1\tcDNA\t{ARC_GEX.format(pool='S1')}",
+                     f"S1\tATAC\t{ARC_ATAC.format(pool='S1')}",
+                     f"S2\tcDNA\t{ARC_GEX.format(pool='S2')}"]
+    assert "cDNA bam but no ATAC bam: S2" in out.stderr
+    assert "3 bams, 2 donors, 2 pools" in out.stderr
+    mbv._TABLES.clear()
+    table = mbv.read_samples_table(str(tmp_path / "mbv_samples.tsv"), "{pool}_{donor}_{modality}")
+    assert sorted(table) == ["S1_S1_ATAC", "S1_S1_cDNA", "S2_S2_cDNA"]
+
+
+def test_mbv_table_with_donor(bams):
+    """Per-donor bams: as the WASP table, which the MBV stage reads too."""
+    out = run(bams, "--mbv", "--cDNA", CDNA, "-o", "m.tsv")
+    assert out.returncode == 0, out.stderr
+    assert (bams / "m.tsv").read_text().splitlines()[0] == "pool\tdonor\tmodality\tbam"
+    mbv._TABLES.clear()
+    table = mbv.read_samples_table(str(bams / "m.tsv"), "{pool}_{donor}_{modality}")
+    assert sorted(table) == ["P1_D1_cDNA", "P1_D2_cDNA", "P2_D3_cDNA"]
+
+
+def test_donor_needed_without_mbv(tmp_path):
+    touch_bams(tmp_path, [ARC_GEX.format(pool="S1")])
+    out = run(tmp_path, "--cDNA", ARC_GEX)
+    assert out.returncode != 0 and "needs {donor}" in out.stderr
+
+
+def test_repeated_wildcard(tmp_path, monkeypatch):
+    """STARsolo's bams have the pool twice in their path."""
+    pattern = "bams/Sample_{pool}-cDNA/{pool}-cDNA_Aligned.sortedByCoord.out.bam"
+    touch_bams(tmp_path, [pattern.format(pool="P1"),
+                          "bams/Sample_P2-cDNA/P9-cDNA_Aligned.sortedByCoord.out.bam"])
+    monkeypatch.chdir(tmp_path)
+    assert list(find_bams(pattern, need_donor=False)) == [("P1", "")]

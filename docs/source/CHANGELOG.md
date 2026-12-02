@@ -320,6 +320,7 @@
   - Keys left out take the values of `new_config.example.yaml` with the new `schema/identify_swaps_defaults.yaml` on top; the schema needs `until: identify_swaps` and the table with this start
   - ATAC rows have their own QTLtools-mbv options, `modules: identify_swaps: mbv_extra_opt_atac` (default `--filter-mapping-quality 30`; `mbv_extra_opt` is for cDNA), so both modalities go in one run: bwa-mem's mapping quality is 60 at most, and the cDNA filter (150) would drop every ATAC read. Configs without the key get the default
   - `migrate_config.py` adds `samples: null` and `mbv_extra_opt_atac` to whole `identify_swaps` blocks
+  - `helper_py_scripts/make_wasp_samples.py --mbv` writes the MBV samples table (default `mbv_samples.tsv`) from the bams' path patterns; `{donor}` is then optional (no donor column: the donor is the pool), e.g. `--cDNA '/path/to/{pool}/outs/gex_possorted_bam.bam'`. A wildcard can now be in a pattern more than once (STARsolo's bams have the pool twice)
   - Dry runs: `mbv_stage_multiome`, `mbv_stage_missing_bam`, `mbv_stage_no_samples`. Unit tests: `tests/unit/test_mbv.py`
 
 ---
