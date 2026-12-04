@@ -7,8 +7,9 @@
 # Optional (leave empty to skip):
 #   PICARD_DIR, PICARD_STRUCT          Picard's outputs (pc_gc, pc_rs)
 # cellranger runs: MAP_FILE=Cellranger_map.tsv, BAM_DIR the cellranger
-# outputs dir, BAM_STRUCT "<sample>/", and cr_summ in opt_values (instead of
-# the STARsolo ones)
+# outputs dir and BAM_STRUCT "<sample>/" (the pools' names must be those of
+# the cellranger folders). Its summary.csv is read with this map even without
+# cr_summ in opt_values (set it for another suffix)
 #   DEMUX_DIR, DEMUX_STRUCT, DEMUX_SUFFIX
 #                                      the demultiplex info of each pool
 #   ANNOT                              h5ad annotation JSON: extra columns
@@ -81,7 +82,7 @@ declare -A opt_values=(
     [ss_bc]=""
     [pc_gc]=""
     [pc_rs]=""
-    # [cr_summ]="" # cellranger runs (with MAP_FILE Cellranger_map.tsv)
+    # [cr_summ]="" # cellranger's summary.csv; read anyway with a cellranger map
 )
 verbosity="" # Can be set to -v, -vv or -vvv for verbose output, else leave it empty
 

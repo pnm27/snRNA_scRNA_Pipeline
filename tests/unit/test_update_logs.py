@@ -106,6 +106,31 @@ def test_multiome_cellranger_map(tmp_path):
         assert t[("CELLRANGER", f"{mod}_DEMUX_VS", "N_CELLS_AFTER_DEMUX_VS")] == after
 
 
+@pytest.mark.parametrize("extra", [("--bam_struct", "<sample>/"), ("--bam_struct", "<sample>")],
+                         ids=["folder", "folder without '/'"])
+def test_cellranger_summary_without_flag(tmp_path, extra):
+    """A cellranger map reads summary.csv even without --cr_summ."""
+    (tmp_path / "cr" / "P1").mkdir(parents=True)
+    (tmp_path / "cr" / "P1" / "summary.csv").write_text(CR_SUMMARY)
+    cmd = [sys.executable, SCRIPT, "-m", CR_MAP, "-o", "out.tsv", "-b", "cr/", *extra,
+           "--samples", "P1"]
+    r = subprocess.run(cmd, cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert table(tmp_path)[("CELLRANGER", "MULTIOME", "N_CELLS_EST")].tolist() == [1000]
+
+
+def test_no_rows(tmp_path):
+    """No pool with any file: an error saying where it looked, no table."""
+    (tmp_path / "cr" / "P1").mkdir(parents=True)
+    (tmp_path / "cr" / "P1" / "summary.csv").write_text(CR_SUMMARY)
+    cmd = [sys.executable, SCRIPT, "-m", CR_MAP, "-o", "out.tsv", "-b", "cr/",
+           "--bam_struct", "Sample_<sample>*/", "--samples", "P1"]
+    r = subprocess.run(cmd, cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 1 and "nothing was written" in r.stderr
+    assert "summary.csv in cr/Sample_P1*/" in r.stderr
+    assert not (tmp_path / "out.tsv").exists()
+
+
 def test_demux_tool_columns():
     cols = [("STARsolo", "DEMUX", "N_CELLS_START"), ("STARsolo", "DEMUX_CS", "N_DOUBLET_CELLS_CS"),
             ("STARsolo", "DEMUX_VS", "N_DOUBLET_CELLS_VS"), ("STARsolo", "DEMUX_VS", "N_NEGATIVE_CELLS_VS"),

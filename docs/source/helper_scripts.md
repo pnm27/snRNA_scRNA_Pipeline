@@ -166,12 +166,15 @@ What it needs (`run_update_logs.sh` variable, `update_logs.py` flag):
 | `DONOR_NAME_CONV_DF` | `--donorName_correct` | no; needs `ANNOT` with `individualID_conv_df` | Renames donors to their final names |
 
 Without `ANNOT` the table has the pool name (`LAB SAMPLE SAMPLE`) and the map
-file's columns. A pool with none of the files is skipped with a warning.
+file's columns. A pool with none of the files is skipped with a warning saying
+where each file was looked for; when no pool has any, nothing is written and
+the script exits with an error.
 
 For cellranger runs use `MAP_FILE=Cellranger_map.tsv` (multiome,
 cellranger-arc), `BAM_DIR` the cellranger outputs dir (`modules:
-cellranger_arc: bams_dir`), `BAM_STRUCT="<sample>/"` and `cr_summ` instead of
-the STARsolo outputs. Its columns follow the CAVATICA map's, with
+cellranger_arc: bams_dir`), `BAM_STRUCT="<sample>/"`; the pool names (from `INPUT_FILE`) must be those
+of the cellranger folders. With this map each pool's `summary.csv` is read even
+without `cr_summ` (set it for another suffix). Its columns follow the CAVATICA map's, with
 `CELLRANGER` in place of `STAR` / `STARsolo`: `REG`, `MULTIOME`, `GEX`, `ATAC`
 (from `summary.csv`), `PICARD` (when Picard was run), and the demultiplexing
 stats once per modality: `GEX_DEMUX` / `GEX_DEMUX_VS` and `ATAC_DEMUX` /

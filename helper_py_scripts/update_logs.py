@@ -352,6 +352,16 @@ def main():
     out=args.output_file
     map_names = pd.read_csv(args.map_file, delimiter="\t", names=["val_in_log", "curr_val", "prog", "sub_prog", "desc"])
 
+    # A cellranger map's own columns come from cellranger's summary.csv:
+    # read it even without --cr_summ (else every pool has no file to read)
+    cr_cols = map_names[(map_names["prog"] == "CELLRANGER")
+                        & ~map_names["sub_prog"].str.contains("DEMUX")]
+    if args.cr_summ is None and not cr_cols.empty:
+        args.cr_summ = "summary.csv"
+        exclude_progs = [p for p in exclude_progs if p != "CR_SUMMARY"]
+        print(f"{args.map_file} has cellranger's columns: reading each pool's "
+              f"{args.cr_summ} (--cr_summ)")
+
     # If file doesn't exist create one else open as pandas dataframe
     try:
         combo_log = pd.read_csv(out, sep = "\t", header=[0, 1, 2])
@@ -452,6 +462,9 @@ def main():
         ss_genefull_features = get_filename(bam_dir, bam_st, sample, args.ss_gf_f)
         ss_bc_stats = get_filename(bam_dir, bam_st, sample, args.ss_bc)
         cr_summary = get_filename(bam_dir, bam_st, sample, args.cr_summ, new_demux=True)
+        # cellranger writes it in a folder named by the pool ('<sample>/')
+        if not cr_summary and not bam_st.endswith("/"):
+            cr_summary = get_filename(bam_dir, bam_st + "/", sample, args.cr_summ, new_demux=True)
         pc_gc_file = get_filename(pic_dir, pc_st, sample, args.pc_gc)
         pc_rs_file = get_filename(pic_dir, pc_st, sample, args.pc_rs)
         dem_file = get_filename(samp_dem_dir, dem_st, sample, args.dem_info, new_demux=True) # For older formats, use False
@@ -464,13 +477,6 @@ def main():
             ss_genefull_features, ss_bc_stats, cr_summary,
             pc_gc_file, pc_rs_file, dem_file
         ]
-        if not any(all_files):
-            warnings.warn(
-                f"All files for the sample {sample} are "
-                "empty or not to be found! Please check the directories "
-                "and usage of this script for more info. Skipping this sample."
-            )
-
         files_dict = {
             "STAR_final": ss_log_final, "PICARD_GC": pc_gc_file, 
             "PICARD_RNASeq": pc_rs_file, "Gene_Features": ss_gene_features, 
@@ -504,10 +510,20 @@ def main():
             skip_sample=True
 
         if skip_sample:
-            warnings.warn((
-                f"Skipping {sample} as all the input files "
-                "are not present!!"
-                )
+            # Where each requested output was looked for
+            searched = [
+                f"{suffix} in {loc}{st}"
+                for loc, st, suffix in (
+                    (bam_dir, bam_st, args.ss_l), (bam_dir, bam_st, args.ss_g_s),
+                    (bam_dir, bam_st, args.ss_gf_s), (bam_dir, bam_st, args.ss_g_f),
+                    (bam_dir, bam_st, args.ss_gf_f), (bam_dir, bam_st, args.ss_bc),
+                    (bam_dir, bam_st, args.cr_summ), (pic_dir, pc_st, args.pc_gc),
+                    (pic_dir, pc_st, args.pc_rs), (samp_dem_dir, dem_st, args.dem_info),
+                ) if suffix is not None and loc
+            ]
+            warnings.warn(
+                f"Skipping {sample}: none of the requested files were found "
+                f"(looked for: {'; '.join(searched) or 'no output requested'})"
             )
             continue
 
@@ -519,6 +535,15 @@ def main():
             )
         )
     
+    # Nothing to add: don't write a table without rows
+    if not row_list:
+        sys.exit(
+            "ERROR: no pool had any of the requested files, so nothing was "
+            f"written to {out}. Check the warnings above for where each file "
+            "was looked for (the pool names, --bam_dir and --bam_struct, and "
+            "the outputs requested, e.g. --cr_summ for cellranger)"
+        )
+
     temp_df = pd.DataFrame(row_list, columns=pd.MultiIndex.from_frame(cols_list, names=["prog", "sub_prog", "curr_val"]))
     try:
         combo_log = pd.concat([combo_log.astype(temp_df.dtypes), temp_df.astype(combo_log.dtypes)], ignore_index=True, sort=False)
