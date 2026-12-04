@@ -2,8 +2,8 @@
 # Runs helper_py_scripts/update_logs.py for the samples in INPUT_FILE
 #
 # Required: INPUT_FILE, BAM_DIR, BAM_STRUCT, OUTPUT_FILE and at least one
-# output in opt_values (or DEMUX_SUFFIX). MAP_FILE defaults to
-# Final_out_MAP_2.tsv in the current directory.
+# output in opt_values (or DEMUX_SUFFIX). MAP_FILE is the repo's
+# Final_out_MAP_2_7_10a_latest_CAVATICA.tsv (also update_logs.py's default).
 # Optional (leave empty to skip):
 #   PICARD_DIR, PICARD_STRUCT          Picard's outputs (pc_gc, pc_rs)
 #   DEMUX_DIR, DEMUX_STRUCT, DEMUX_SUFFIX
@@ -53,7 +53,7 @@ REQUIRED_ARGS=("BAM_DIR" "OUTPUT_FILE" "BAM_STRUCT")
 INPUT_FILE="/sc/arion/projects/psychAD/pnm/fastq_files.txt" # REQUIRED
 args["BAM_DIR"]="/sc/arion/projects/psychAD/STARsolo_bams/" # REQUIRED
 args["PICARD_DIR"]="/sc/arion/projects/psychAD/STARsolo_bams/"
-args["MAP_FILE"]="/sc/arion/projects/psychAD/pnm/Final_out_MAP_2.tsv"
+args["MAP_FILE"]="$(dirname "$0")/../Final_out_MAP_2_7_10a_latest_CAVATICA.tsv"
 args["OUTPUT_FILE"]="/sc/arion/projects/psychAD/pnm/All_logs.tsv" # REQUIRED
 args["BAM_STRUCT"]="Sample_<sample>*/" # REQUIRED
 args["PICARD_STRUCT"]="Sample_<sample>*/"

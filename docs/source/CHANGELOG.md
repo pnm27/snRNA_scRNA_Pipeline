@@ -234,6 +234,7 @@
 - Now, when STARsolo's log file is not present it will still collect info while providing a warning.
 - Added verbosity as an option to `run_update_logs.sh`.
 - Runs without `--common_annotations`: the table then has the pool name (`LAB SAMPLE SAMPLE`, always written) and the map file's columns. It crashed before (`data` was never set)
+- The default map file is the repo's `Final_out_MAP_2_7_10a_latest_CAVATICA.tsv` (was `Final_out_MAP_2.tsv` in the working directory), also in `run_update_logs.sh`
 - `-d/--demul_dir` is no longer deprecated: the demultiplex info folder(s) when there's no swap correction file. With `--swap_correct` each pool's folder comes from its demultiplex version (`demultiplex_paths`), as before
 - Stops with a clear error instead of crashing or carrying on: an annotation JSON that doesn't match its schema, `wet_lab.` columns without `--wet_lab_file`, `--swap_correct` / `--donorName_correct` without the annotations or their `swap_correction_df` / `individualID_conv_df`
 - The annotation schema is read next to the script, not from `../schema/` of the working directory

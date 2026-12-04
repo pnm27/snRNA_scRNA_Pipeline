@@ -156,7 +156,7 @@ What it needs (`run_update_logs.sh` variable, `update_logs.py` flag):
 | `INPUT_FILE` | `--samples` | yes | One pool per line (the last folder of the path, with `-cDNA` removed); lines starting with `#` are skipped |
 | `BAM_DIR`, `BAM_STRUCT` | `-b`, `--bam_struct` | yes | STARsolo's outputs of each pool: `<BAM_DIR><BAM_STRUCT>`, `<sample>` replaced by the pool (e.g. `Sample_<sample>*/`) |
 | `OUTPUT_FILE` | `-o` | yes | The table (tsv); if it exists, the new rows are added to it (exact duplicate rows are dropped) |
-| `MAP_FILE` | `-m` | yes (default `Final_out_MAP_2.tsv` in the current folder) | The columns and where each is found. Use a `Final_out_MAP_*_latest*.tsv` for vireo's columns and `RUN_TIME` |
+| `MAP_FILE` | `-m` | yes (default: the repo's `Final_out_MAP_2_7_10a_latest_CAVATICA.tsv`) | The columns and where each is found. Older maps (e.g. `Final_out_MAP_2.tsv`) have no vireo columns or `RUN_TIME` |
 | `opt_values` | `--ss_l`, `--ss_g_s`, `--ss_gf_s`, `--ss_g_f`, `--ss_gf_f`, `--ss_bc`, `--pc_gc`, `--pc_rs` | at least one | The outputs to compile; an output left out stays empty |
 | `PICARD_DIR`, `PICARD_STRUCT` | `-p`, `--pc_struct` | for `pc_gc`, `pc_rs` | Picard's outputs |
 | `DEMUX_DIR`, `DEMUX_STRUCT`, `DEMUX_SUFFIX` | `-d`, `--dem_struct`, `--dem_info` | for demultiplexing stats | Each pool's demultiplex info (e.g. `demultiplex/info/final/`, `_final_info.tsv`); `-d` takes comma-separated folders |

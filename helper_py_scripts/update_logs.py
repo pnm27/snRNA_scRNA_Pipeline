@@ -4,8 +4,9 @@ demultiplexing, read from each pool's output files.
 
 Needs:
 
-- ``--map_file``: a map file (e.g. ``Final_out_MAP_2.tsv``), the columns of
-  the table and where each value is in the tools' files
+- ``--map_file``: a map file, the columns of the table and where each
+  value is in the tools' files (default: the repo's
+  ``Final_out_MAP_2_7_10a_latest_CAVATICA.tsv``)
 - ``--bam_dir`` and ``--bam_struct``: where each pool's STARsolo outputs are
 - ``--samples``: the pools
 - at least one output to compile (``--ss_l``, ``--ss_g_s``, ``--pc_gc``,
@@ -29,7 +30,7 @@ Without ``--common_annotations`` the table has the pool name
 
 Example::
 
-    python3 update_logs.py -m Final_out_MAP_2.tsv -o All_logs.tsv \
+    python3 update_logs.py -o All_logs.tsv \
         -b STARsolo_bams/ --bam_struct 'Sample_<sample>*/' --ss_l --ss_g_s \
         --samples P1 P2
 """
@@ -55,6 +56,8 @@ from pathlib import Path
 log_file = f"{Path(sys.argv[0]).stem}.log"
 # Schema of the annotations (--common_annotations)
 ANNOT_SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "demul_samples_annotate_h5ad.schema.json"
+# Map file used without --map_file
+DEFAULT_MAP = Path(__file__).resolve().parent.parent / "Final_out_MAP_2_7_10a_latest_CAVATICA.tsv"
 # Column of the pool name, written with or without annotations
 SAMPLE_COL = ("LAB", "SAMPLE", "SAMPLE")
 logger = logging.getLogger(__name__) # File only (DEFAULT)
@@ -173,8 +176,8 @@ def get_argument_parser():
         "its demultiplex version ('demultiplex_paths') instead")
 
     # Optional parameters
-    parser.add_argument('-m', '--map_file', help="Mapping file that contains info on the headers in the output. DEFAULT: <current working directory>/Final_out_MAP_2.tsv", 
-        default=os.path.join(os.getcwd(),"Final_out_MAP_2.tsv"))
+    parser.add_argument('-m', '--map_file', help="Mapping file that contains info on the headers in the output. "
+        f"DEFAULT: {DEFAULT_MAP}", default=str(DEFAULT_MAP))
     parser.add_argument('-o', '--output_file', help="output file. DEFAULT: <current working directory>/All_logs.tsv", default=os.path.join(os.getcwd(),"All_logs.tsv"))
     parser.add_argument('-b', '--bam_dir', help="Directory containing bam file(s). DEFAULT: current working directory", default=os.getcwd())
     parser.add_argument('-p', '--picard_dir', nargs='?', help="Directoy containing PICARD outputs. DEFAULT: current working directory", 
