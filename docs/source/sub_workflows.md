@@ -601,6 +601,12 @@ snakemake --configfile wasp_config.batch2.yaml --profile <cluster profile> --wor
 
 Only the batch's own donors are run, and earlier batches' outputs are left as they are. Every donor's bam, index and stats are targets of the run, so a batch's donors are run whatever is already in `wasp_dir` (also with `--rerun-triggers mtime`). Put each donor in one batch only. A donor listed again in a later batch is redone, because that batch's input check (`checked_inputs.txt`, one per `wasp_dir`) is remade and every donor job of the batch depends on it. Its new stats replace the old ones, so it's still one row.
 
+To finish a batch that stopped part-way after a later batch has run, don't rerun its table (its finished donors would be redone, as above): write the rows that aren't done yet to a table of their own and run that as another batch (see [Helper scripts](helper_scripts.md)):
+
+```bash
+python3 helper_py_scripts/make_wasp_samples.py --unfinished wasp_samples.batch1.tsv --wasp_dir /path/to/wasp_bams/ -o wasp_samples.batch1_rest.tsv
+```
+
 The batches don't make the joined stats (`wasp_stats.tsv`, `wasp_summary.tsv`, `wasp_plots.pdf`). Make them after the last batch, or at any time to look at the donors done so far, with any batch's config:
 
 ```bash

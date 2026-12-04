@@ -90,6 +90,26 @@ python3 helper_py_scripts/make_wasp_samples.py --mbv \
 A wildcard can be in a pattern more than once, with the same value each time
 (e.g. STARsolo's `Sample_{pool}-cDNA/{pool}-cDNA_Aligned.sortedByCoord.out.bam`).
 
+`--unfinished` writes the rows of a WASP samples table whose donor bam isn't
+WASP-filtered yet in `--wasp_dir` (default `wasp_samples.unfinished.tsv`), to
+finish a run that stopped part-way as a batch of its own (see
+[Samples in batches](sub_workflows.md#samples-in-batches)):
+
+```bash
+python3 helper_py_scripts/make_wasp_samples.py --unfinished wasp_samples.batch1.tsv \
+    --wasp_dir projdir/wasp_bams/ -o wasp_samples.batch1_rest.tsv
+```
+
+A row is finished when its donor's stats file is there
+(`<wasp_dir><modality>/<pool>/stats/<final_donor>.wasp_stats.tsv`, the last file
+a donor's WASP writes); the other rows are written as they are in the table.
+`--names` is the run's sample names table (`modules: wasp: sample_names`), if it
+has one, for the final donors. A row with no modality is cDNA when the table has
+a bam column; without one (a run that split the bams) it is every modality that
+has a folder in `--wasp_dir`. It reads the table as the pipeline does
+(`lib/wasp.py`), so it needs the pipeline's python packages (e.g. the snakemake
+env).
+
 ### create_filter_perPool_vcf.py and filter_perPool_vcf.bash: filtered per-pool VCFs
 
 Filters each pool's VCF of a folder, as an LSF array job (one task per

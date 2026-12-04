@@ -25,8 +25,26 @@ e.g. the bams of cellranger-arc runs of one donor each:
 
 A wildcard can be in a pattern more than once (the same value each time),
 e.g. 'Sample_{pool}-cDNA/{pool}-cDNA_Aligned.sortedByCoord.out.bam'.
+
+--unfinished writes the rows of a WASP samples table whose donor bam isn't
+WASP-filtered yet in --wasp_dir (default wasp_samples.unfinished.tsv), to
+finish a run that stopped part-way as a batch of its own, without redoing
+its finished donors (rerunning the table itself redoes them when a later
+batch has run into the wasp_dir since):
+
+  python3 helper_py_scripts/make_wasp_samples.py --unfinished wasp_samples.batch1.tsv \\
+      --wasp_dir projdir/wasp_bams/ -o wasp_samples.batch1_rest.tsv
+
+A row is finished when its donor's stats file is there
+(<wasp_dir><modality>/<pool>/stats/<final_donor>.wasp_stats.tsv, the last
+file a donor's WASP writes). --names: the run's sample names table
+('modules: wasp: sample_names'), if it has one. A row with no modality is
+cDNA when the table has a bam column; else (a run that split the bams) it
+is every modality that has a folder in --wasp_dir. Needs the pipeline's
+python packages (lib/wasp.py reads the table).
 """
 import argparse
+import csv
 import glob
 import os
 import re
@@ -58,6 +76,56 @@ def find_bams(pattern: str, need_donor: bool = True) -> dict:
     return found
 
 
+def stats_file(wasp_dir: str, modality: str, pool: str, final_donor: str) -> str:
+    """A donor's WASP stats file (lib/wasp.py: donor_paths)."""
+    return os.path.join(wasp_dir, modality, pool, 'stats', f"{final_donor}.wasp_stats.tsv")
+
+
+def unfinished_rows(table_path: str, wasp_dir: str, names=None) -> tuple:
+    """(header, rows) of the samples table's rows whose donor has no stats
+    file in 'wasp_dir' for one of the row's modalities, and the number of
+    rows of the table."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+    from lib.wasp import read_samples_table, MODALITIES
+    with open(table_path, newline='') as f:
+        reader = csv.DictReader(f, delimiter=',' if table_path.endswith('.csv') else '\t')
+        rows, header = list(reader), reader.fieldnames or []
+    need_bam = 'bam' in header
+    try:
+        table = read_samples_table(table_path, need_bam=need_bam, names=names)
+    except ValueError as e:
+        sys.exit(str(e))
+    # A table row per row of the file, in its order (rows listed twice are an error)
+    if len(table) != len(rows):
+        sys.exit(f"{table_path}: {len(rows)} rows but {len(table)} donor bams")
+    present = [m for m in MODALITIES if os.path.isdir(os.path.join(wasp_dir, m))]
+    left = []
+    for row, ((pool, _, modality), entry) in zip(rows, table.items()):
+        modalities = [modality] if modality else (present or ['cDNA'])
+        if not all(os.path.exists(stats_file(wasp_dir, m, pool, entry['final_donor']))
+                   for m in modalities):
+            left.append(row)
+    return header, left, len(rows)
+
+
+def write_unfinished(args):
+    if not args.wasp_dir:
+        sys.exit("--unfinished needs --wasp_dir")
+    if not os.path.isdir(args.wasp_dir):
+        sys.exit(f"--wasp_dir {args.wasp_dir} isn't a folder")
+    out = args.out or 'wasp_samples.unfinished.tsv'
+    if os.path.abspath(out) == os.path.abspath(args.unfinished):
+        sys.exit("-o is the table itself: give another name")
+    header, left, total = unfinished_rows(args.unfinished, args.wasp_dir, args.names)
+    with open(out, 'w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=header, lineterminator='\n',
+                                delimiter=',' if out.endswith('.csv') else '\t')
+        writer.writeheader()
+        writer.writerows(left)
+    print(f"{out}: {len(left)} of {total} rows left ({total - len(left)} finished in "
+          f"{args.wasp_dir})", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -65,9 +133,19 @@ def main():
     ap.add_argument('--ATAC', help="pattern of the ATAC bams, with {pool} and {donor}")
     ap.add_argument('--mbv', action='store_true',
                     help="write an MBV samples table (start: identify_swaps); {donor} is optional")
-    ap.add_argument('-o', '--out', help="default: wasp_samples.tsv, or mbv_samples.tsv with --mbv")
+    ap.add_argument('-o', '--out', help="default: wasp_samples.tsv, mbv_samples.tsv with --mbv, or "
+                                           "wasp_samples.unfinished.tsv with --unfinished")
     ap.add_argument('--absolute', action='store_true', help="write absolute bam paths")
+    ap.add_argument('--unfinished', metavar='TABLE',
+                    help="write the rows of this WASP samples table that aren't "
+                         "WASP-filtered yet in --wasp_dir")
+    ap.add_argument('--wasp_dir', help="with --unfinished: the run's 'modules: wasp: wasp_dir'")
+    ap.add_argument('--names', help="with --unfinished: the run's sample names table, if any")
     args = ap.parse_args()
+    if args.unfinished:
+        if args.cDNA or args.ATAC or args.mbv:
+            sys.exit("--unfinished reads a table: no --cDNA, --ATAC or --mbv with it")
+        return write_unfinished(args)
     args.out = args.out or ('mbv_samples.tsv' if args.mbv else 'wasp_samples.tsv')
     patterns = {m: p for m, p in (('cDNA', args.cDNA), ('ATAC', args.ATAC)) if p}
     if not patterns:

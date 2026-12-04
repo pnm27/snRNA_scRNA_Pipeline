@@ -134,3 +134,78 @@ def test_repeated_wildcard(tmp_path, monkeypatch):
                           "bams/Sample_P2-cDNA/P9-cDNA_Aligned.sortedByCoord.out.bam"])
     monkeypatch.chdir(tmp_path)
     assert list(find_bams(pattern, need_donor=False)) == [("P1", "")]
+
+
+# --unfinished: the rows of a samples table that aren't WASP-filtered yet --
+def touch_stats(root, done):
+    for modality, pool, final in done:
+        f = root / "wasp_bams" / modality / pool / "stats" / f"{final}.wasp_stats.tsv"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.touch()
+
+
+def unfinished(root, table, *args):
+    out = run(root, "--unfinished", table, "--wasp_dir", "wasp_bams/", "-o", "rest.tsv", *args)
+    assert out.returncode == 0, out.stderr
+    return (root / "rest.tsv").read_text().splitlines(), out.stderr
+
+
+def test_unfinished_rows(tmp_path):
+    """A row is finished by its own modality's stats file, named by the
+    final donor; the rows left are written as they were."""
+    (tmp_path / "s.tsv").write_text(
+        "pool\tdonor\tmodality\tbam\tfinal_donor\tvcfID\n"
+        "P1\tD1\tcDNA\ta.bam\t\tG1\n"
+        "P1\tD1\tATAC\tb.bam\t\tG1\n"
+        "P1\tD2\tcDNA\tc.bam\tF2\tG2;G2b\n"
+        "P1\tD2\tATAC\td.bam\tF2\tG2;G2b\n"
+        "P2\tD3\tcDNA\te.bam\t\tG3\n")
+    # D2's stats under its donor name aren't its final donor's
+    touch_stats(tmp_path, [("cDNA", "P1", "D1"), ("ATAC", "P1", "F2"),
+                           ("cDNA", "P1", "D2"), ("cDNA", "P2", "D3")])
+    lines, err = unfinished(tmp_path, "s.tsv")
+    assert lines == ["pool\tdonor\tmodality\tbam\tfinal_donor\tvcfID",
+                     "P1\tD1\tATAC\tb.bam\t\tG1",
+                     "P1\tD2\tcDNA\tc.bam\tF2\tG2;G2b"]
+    assert "2 of 5 rows left (3 finished" in err
+    # the rows left are a samples table
+    assert len(read_samples_table(str(tmp_path / "rest.tsv"), need_bam=True)) == 2
+
+
+def test_unfinished_no_modality(tmp_path):
+    """No modality: cDNA with a bam column; without one, every modality
+    that has a folder in the wasp_dir."""
+    touch_stats(tmp_path, [("cDNA", "P1", "D1"), ("cDNA", "P1", "D2"), ("ATAC", "P1", "D1")])
+    (tmp_path / "bam.tsv").write_text("pool\tdonor\tbam\nP1\tD1\ta.bam\nP1\tD2\tb.bam\nP1\tD3\tc.bam\n")
+    lines, _ = unfinished(tmp_path, "bam.tsv")
+    assert lines[1:] == ["P1\tD3\tc.bam"]
+    (tmp_path / "split.tsv").write_text("pool\tdonor\nP1\tD1\nP1\tD2\n")
+    lines, _ = unfinished(tmp_path, "split.tsv")
+    assert lines[1:] == ["P1\tD2"]   # no ATAC stats
+
+
+def test_unfinished_names_and_csv(tmp_path):
+    """The final donor of the sample names table; a .csv table."""
+    (tmp_path / "s.csv").write_text("pool,donor,bam\nP1,D1,a.bam\nP1,D2,b.bam\n")
+    (tmp_path / "names.tsv").write_text("pool\tdonor\tfinal_donor\tvcfID\nP1\tD1\tF1\tG1\nP1\tD2\tF2\tG2\n")
+    touch_stats(tmp_path, [("cDNA", "P1", "F1"), ("cDNA", "P1", "D2")])
+    out = run(tmp_path, "--unfinished", "s.csv", "--wasp_dir", "wasp_bams", "--names", "names.tsv",
+              "-o", "rest.csv")
+    assert out.returncode == 0, out.stderr
+    assert (tmp_path / "rest.csv").read_text().splitlines() == ["pool,donor,bam", "P1,D2,b.bam"]
+
+
+def test_unfinished_errors(tmp_path):
+    (tmp_path / "s.tsv").write_text("pool\tdonor\tbam\nP1\tD1\ta.bam\n")
+    out = run(tmp_path, "--unfinished", "s.tsv")
+    assert out.returncode != 0 and "needs --wasp_dir" in out.stderr
+    out = run(tmp_path, "--unfinished", "s.tsv", "--wasp_dir", "nowhere/")
+    assert out.returncode != 0 and "isn't a folder" in out.stderr
+    (tmp_path / "wasp_bams").mkdir()
+    out = run(tmp_path, "--unfinished", "s.tsv", "--wasp_dir", "wasp_bams", "-o", "s.tsv")
+    assert out.returncode != 0 and "the table itself" in out.stderr
+    out = run(tmp_path, "--unfinished", "s.tsv", "--wasp_dir", "wasp_bams", "--cDNA", "x/{pool}/{donor}.bam")
+    assert out.returncode != 0 and "reads a table" in out.stderr
+    (tmp_path / "bad.tsv").write_text("pool\tbam\nP1\ta.bam\n")
+    out = run(tmp_path, "--unfinished", "bad.tsv", "--wasp_dir", "wasp_bams")
+    assert out.returncode != 0 and "missing: donor" in out.stderr

@@ -96,6 +96,6 @@ samp1   /abs/root/dayA/samp1/samp1_Aligned.sortedByCoord.out.bam
 ## For every batch
 
 - **One after another in a folder.** Snakemake locks the folder a run is started from, so a second batch started there at the same time stops with "Directory cannot be locked". Batches started from different folders that write to the same output dirs aren't protected from each other: give them pools that don't overlap, and don't let two of them read the labels at once (both would write `external_labels.tsv`).
-- **A pool in one batch.** Listing a pool again is harmless for the split (it isn't redone), but a WASP donor listed again is redone.
+- **A pool in one batch.** Listing a pool again is harmless for the split (it isn't redone), but a WASP donor listed again is redone. To finish a WASP batch that stopped part-way, run its unfinished rows only: `make_wasp_samples.py --unfinished <table> --wasp_dir <wasp_dir>` writes them.
 - **Dry run first.** `snakemake -n` with the batch's config lists the jobs and prints the warnings of pools left out, which should be the pools of the other batches and no others. With external labels that haven't been read yet, the dry run stops at `normalize_external_labels`, as the pools aren't known before it.
 - **Same output dirs and `run_tag`.** A batch with other dirs or another `run_tag` is another run, and its files don't add to the earlier batches'.
