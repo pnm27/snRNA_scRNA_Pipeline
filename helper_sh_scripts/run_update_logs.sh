@@ -6,6 +6,9 @@
 # Final_out_MAP_2_7_10a_latest_CAVATICA.tsv (also update_logs.py's default).
 # Optional (leave empty to skip):
 #   PICARD_DIR, PICARD_STRUCT          Picard's outputs (pc_gc, pc_rs)
+# cellranger runs: MAP_FILE=Cellranger_map.tsv, BAM_DIR the cellranger
+# outputs dir, BAM_STRUCT "<sample>/", and cr_summ in opt_values (instead of
+# the STARsolo ones)
 #   DEMUX_DIR, DEMUX_STRUCT, DEMUX_SUFFIX
 #                                      the demultiplex info of each pool
 #   ANNOT                              h5ad annotation JSON: extra columns
@@ -44,6 +47,7 @@ declare -A opt_flags=(
     [ss_bc]="STARsolo Barcodes.stats"
     [pc_gc]="Picard GC summary metrics"
     [pc_rs]="Picard RNAseq metrics"
+    [cr_summ]="cellranger(-arc) summary.csv"
 )
 
 REQUIRED_ARGS=("BAM_DIR" "OUTPUT_FILE" "BAM_STRUCT")
@@ -77,6 +81,7 @@ declare -A opt_values=(
     [ss_bc]=""
     [pc_gc]=""
     [pc_rs]=""
+    # [cr_summ]="" # cellranger runs (with MAP_FILE Cellranger_map.tsv)
 )
 verbosity="" # Can be set to -v, -vv or -vvv for verbose output, else leave it empty
 

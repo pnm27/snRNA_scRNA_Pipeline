@@ -1201,10 +1201,32 @@ _LOADERS = {
     "DEMUX":            lambda d: pd.read_csv(
         d["Demultiplex_stats"][0], names=["cols", "vals"], skiprows=1, sep="\t"
     ),
+    # cellranger's summary: a header row and a row of values
+    "CR_SUMMARY":       lambda d: _read_cellranger_summary(d["CR_summary"][0]),
 }
 
-# sub_progs that share the DEMUX loader
-_DEMUX_PREFIXES = {"DEMUX", "DEMUX_CS", "DEMUX_VS"}
+
+def _read_cellranger_summary(path: str) -> pd.DataFrame:
+    """cellranger(-arc)'s summary.csv as 'cols' (metric) and 'vals'."""
+    df = pd.read_csv(path)
+    return pd.DataFrame({"cols": df.columns, "vals": df.iloc[0].values})
+
+
+def source_of(prog: str, sub_prog: str) -> str:
+    r"""The file a column of the logs is read from (a key of _LOADERS).
+
+    Demultiplexing columns (any sub_prog with 'DEMUX', e.g. 'DEMUX_VS' or
+    multiome's 'GEX_DEMUX_VS') are read from the demultiplex info file,
+    cellranger's own columns (e.g. 'CELLRANGER REG', 'CELLRANGER GEX') from
+    its summary.csv, and the others from the file of their sub_prog.
+    """
+    if "DEMUX" in sub_prog:
+        return "DEMUX"
+    if prog == "CELLRANGER":
+        return "CR_SUMMARY"
+    return sub_prog
+
+
 def _load_file(sub_prog: str, 
     all_files_dict: dict[str, list[str]], 
     cache: dict, 
@@ -1215,7 +1237,7 @@ def _load_file(sub_prog: str,
     Parameters
     ----------
     sub_prog
-        Sub-program name.
+        Source of the column (see source_of).
     all_files_dict
         Dictionary containing source file paths.
     cache
@@ -1237,7 +1259,7 @@ def _load_file(sub_prog: str,
     """
     log = logger or logging.getLogger(__name__)
 
-    loader_key = "DEMUX" if sub_prog in _DEMUX_PREFIXES else sub_prog
+    loader_key = sub_prog
 
     if loader_key in cache:
         log.debug(
@@ -1305,7 +1327,8 @@ def _lookup_value(temp_df: pd.DataFrame,
     sub_prog: str, 
     metric: str, 
     mapper: pd.DataFrame, 
-    logger=None) -> str | int | float:
+    logger=None,
+    prog: str | None = None) -> str | int | float:
     """
     Look up a single value from a loaded DataFrame using the mapper.
     Returns the value, or "" if the mapper entry or column is absent.
@@ -1323,6 +1346,9 @@ def _lookup_value(temp_df: pd.DataFrame,
         Mapping curr_val -> val_in_log
     logger
         Logger to use. Defaults to this module's logger.
+    prog
+        Program name; when given, the mapper entry must match it too
+        (e.g. 'STAR REG' and 'CELLRANGER REG').
 
     Returns
     -------
@@ -1332,6 +1358,8 @@ def _lookup_value(temp_df: pd.DataFrame,
     log = logger or logging.getLogger(__name__)
     try:
         mask = (mapper["curr_val"] == metric) & (mapper["sub_prog"] == sub_prog)
+        if prog is not None:
+            mask &= mapper["prog"] == prog
         mapped_col = mapper.loc[mask, "val_in_log"].values[0]
     except IndexError:
         log.warning("No mapper entry for sub_prog=%s val=%s — writing empty", sub_prog, metric)
@@ -1361,8 +1389,8 @@ def _lookup_value(temp_df: pd.DataFrame,
     elif isinstance(result, float) and not result.is_integer():
         result = round(result, 3)
 
-    # REG values use '/' as a separator
-    if sub_prog == "REG" and isinstance(result, str):
+    # REG values (STAR's log) use '/' as a separator
+    if sub_prog == "REG" and prog != "CELLRANGER" and isinstance(result, str):
         result = result.replace(" ", "/")
 
     return result
@@ -1386,7 +1414,7 @@ def write_logs(columns: NDArray,
     all_files_dict
         all input files present as key: list of file paths
     no_progs
-        list of sub_prog prefixes to skip
+        sources (see source_of) to skip, e.g. "GC" or "DEMUX"
     sample
         Sample name (for logging)
     logger
@@ -1412,7 +1440,8 @@ def write_logs(columns: NDArray,
             continue
 
         # Skip excluded sub_progs (exact match or prefix match)
-        if sub_prog in no_progs or any(sub_prog.startswith(p) for p in no_progs):
+        source = source_of(prog, sub_prog)
+        if source in no_progs:
             new_row.append("")
             continue
 
@@ -1420,8 +1449,8 @@ def write_logs(columns: NDArray,
             new_row.append("")
             continue
 
-        temp_df = _load_file(sub_prog, all_files_dict, file_cache, logger=log)
-        add_value = _lookup_value(temp_df, sub_prog, metric, mapper, logger=log)
+        temp_df = _load_file(source, all_files_dict, file_cache, logger=log)
+        add_value = _lookup_value(temp_df, sub_prog, metric, mapper, logger=log, prog=prog)
 
         if add_value == "":
             empty_count += 1
@@ -1482,6 +1511,10 @@ def _rename_donors_in_cell(
             new_donor = donName_map[new_donor]
 
         return f"{new_donor}: {count}"
+
+    # Empty (NaN) when the pool has no counts of this tool or modality
+    if not isinstance(cell_value, str):
+        return cell_value
 
     result = _DONOR_PATTERN.sub(replace, cell_value)
     result = _CLEANUP_PATTERN.sub(",", result).strip(" ,")

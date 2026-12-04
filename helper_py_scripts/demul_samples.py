@@ -686,8 +686,12 @@ def main():
             
 
             if not args.vs_stats:
-                vir_dem_stats.extend(temp_df)
-                vir_dem_stats.extend(vireo_log_stats(v))
+                v_stats = temp_df + vireo_log_stats(v)
+                # Multiome: one vireo run per modality, so its stats are
+                # named by the modality (e.g. 'Doublets #cells_vs_atac')
+                if multiome_setup:
+                    v_stats = [(f"{name}_{suff}", val) for name, val in v_stats]
+                vir_dem_stats.extend(v_stats)
         
         
  

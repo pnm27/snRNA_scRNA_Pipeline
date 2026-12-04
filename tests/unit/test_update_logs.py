@@ -8,6 +8,9 @@ import pytest
 REPO = os.path.join(os.path.dirname(__file__), "..", "..")
 SCRIPT = os.path.join(REPO, "helper_py_scripts", "update_logs.py")
 MAP = os.path.join(REPO, "Final_out_MAP_2_7_10a_latest.tsv")
+CR_MAP = os.path.join(REPO, "Cellranger_map.tsv")
+sys.path.insert(0, os.path.join(REPO, "helper_py_scripts"))
+from update_logs import demux_tool_columns
 
 STAR_LOG = """\
                                  Started job on |\tMay 13 19:51:55
@@ -47,10 +50,71 @@ def test_without_annotations(proj):
 def test_demul_dir_without_annotations(proj):
     d = proj / "info" / "Sample_P1-cDNA"
     d.mkdir(parents=True)
-    (d / "P1_final_info.tsv").write_text("Observations\tVals\nStarted with cells\t5000\n")
+    (d / "P1_final_info.tsv").write_text(
+        "Observations\tVals\nStarted with cells\t5000\ncells with low mito percent\t4000\n"
+        "Doublets #cells_vs\t500\nNegative #cells_vs\t100\n"
+        "After vs demultiplexing #cells\tD1: 2000, D2: 1400\n")
     r = run(proj, "-d", "info/", "--dem_struct", "Sample_<sample>*/", "--dem_info", "_final_info.tsv")
     assert r.returncode == 0, r.stderr
-    assert table(proj)[("STARsolo", "DEMUX", "N_CELLS_START")].tolist() == [5000]
+    t = table(proj)
+    assert t[("STARsolo", "DEMUX", "N_CELLS_START")].tolist() == [5000]
+    assert t[("STARsolo", "DEMUX_VS", "DOUBLET_PCT")].tolist() == [0.1]
+    assert t[("STARsolo", "DEMUX_VS", "N_DEMUXED_CELLS")].tolist() == [3400]
+
+
+# cellranger-arc's summary.csv and the final demultiplex info of a multiome
+# pool: vireo's stats of each modality are named by it (demul_samples.py)
+CR_SUMMARY = (
+    "Sample ID,Genome,Pipeline version,Estimated number of cells,"
+    "GEX Median genes per cell,ATAC Number of peaks\n"
+    "P1,GRCh38,cellranger-arc-2.0.2,1000,1500,90000\n"
+)
+MULTIOME_INFO = """\
+Observations\tVals
+Started with cells\t1000
+cells with low mito percent\t900
+Doublets #cells_vs_atac\t30
+Negative #cells_vs_atac\t20
+After vs demultiplexing #cells_atac\tD1: 500, D2: 350
+Doublets #cells_vs_cdna\t50
+Negative #cells_vs_cdna\t10
+After vs demultiplexing #cells_cdna\tD1: 480, D2: 360
+"""
+
+
+def test_multiome_cellranger_map(tmp_path):
+    (tmp_path / "cr" / "P1").mkdir(parents=True)
+    (tmp_path / "cr" / "P1" / "summary.csv").write_text(CR_SUMMARY)
+    (tmp_path / "info").mkdir()
+    (tmp_path / "info" / "P1_final_info.tsv").write_text(MULTIOME_INFO)
+    cmd = [sys.executable, SCRIPT, "-m", CR_MAP, "-o", "out.tsv", "-b", "cr/",
+           "--bam_struct", "<sample>/", "--cr_summ", "-d", "info/",
+           "--dem_info", "_final_info.tsv", "--samples", "P1"]
+    r = subprocess.run(cmd, cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    t = table(tmp_path).iloc[0]
+    assert t[("CELLRANGER", "REG", "SAMPLE")] == "P1"
+    assert t[("CELLRANGER", "MULTIOME", "N_CELLS_EST")] == 1000
+    assert t[("CELLRANGER", "GEX", "MEDIAN_GENES_PER_CELL")] == 1500
+    assert t[("CELLRANGER", "ATAC", "N_PEAKS")] == 90000
+    for mod, doublets, demuxed, after in (("GEX", 50, 840, "D1: 480, D2: 360"),
+                                          ("ATAC", 30, 850, "D1: 500, D2: 350")):
+        assert t[("CELLRANGER", f"{mod}_DEMUX", "N_CELLS_START")] == 1000
+        assert t[("CELLRANGER", f"{mod}_DEMUX_VS", "N_DOUBLET_CELLS_VS")] == doublets
+        assert t[("CELLRANGER", f"{mod}_DEMUX_VS", "DOUBLET_PCT")] == doublets / 1000
+        assert t[("CELLRANGER", f"{mod}_DEMUX_VS", "N_DEMUXED_CELLS")] == demuxed
+        assert t[("CELLRANGER", f"{mod}_DEMUX_VS", "N_CELLS_AFTER_DEMUX_VS")] == after
+
+
+def test_demux_tool_columns():
+    cols = [("STARsolo", "DEMUX", "N_CELLS_START"), ("STARsolo", "DEMUX_CS", "N_DOUBLET_CELLS_CS"),
+            ("STARsolo", "DEMUX_VS", "N_DOUBLET_CELLS_VS"), ("STARsolo", "DEMUX_VS", "N_NEGATIVE_CELLS_VS"),
+            ("CELLRANGER", "GEX_DEMUX", "N_CELLS_START"), ("CELLRANGER", "GEX_DEMUX_VS", "N_DOUBLET_CELLS_VS"),
+            ("CELLRANGER", "ATAC_DEMUX_VS", "N_DOUBLET_CELLS_VS")]  # no ATAC_DEMUX basic stats
+    assert demux_tool_columns(cols) == [
+        ("STARsolo", "DEMUX", "DEMUX_CS", "CS"), ("STARsolo", "DEMUX", "DEMUX_VS", "VS"),
+        ("CELLRANGER", "GEX_DEMUX", "GEX_DEMUX_VS", "VS"),
+    ]
 
 
 def test_with_annotations(proj):

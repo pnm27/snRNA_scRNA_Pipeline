@@ -157,7 +157,7 @@ What it needs (`run_update_logs.sh` variable, `update_logs.py` flag):
 | `BAM_DIR`, `BAM_STRUCT` | `-b`, `--bam_struct` | yes | STARsolo's outputs of each pool: `<BAM_DIR><BAM_STRUCT>`, `<sample>` replaced by the pool (e.g. `Sample_<sample>*/`) |
 | `OUTPUT_FILE` | `-o` | yes | The table (tsv); if it exists, the new rows are added to it (exact duplicate rows are dropped) |
 | `MAP_FILE` | `-m` | yes (default: the repo's `Final_out_MAP_2_7_10a_latest_CAVATICA.tsv`) | The columns and where each is found. Older maps (e.g. `Final_out_MAP_2.tsv`) have no vireo columns or `RUN_TIME` |
-| `opt_values` | `--ss_l`, `--ss_g_s`, `--ss_gf_s`, `--ss_g_f`, `--ss_gf_f`, `--ss_bc`, `--pc_gc`, `--pc_rs` | at least one | The outputs to compile; an output left out stays empty |
+| `opt_values` | `--ss_l`, `--ss_g_s`, `--ss_gf_s`, `--ss_g_f`, `--ss_gf_f`, `--ss_bc`, `--pc_gc`, `--pc_rs`, `--cr_summ` | at least one | The outputs to compile; an output left out stays empty. `cr_summ` is cellranger's (or cellranger-arc's) `summary.csv` |
 | `PICARD_DIR`, `PICARD_STRUCT` | `-p`, `--pc_struct` | for `pc_gc`, `pc_rs` | Picard's outputs |
 | `DEMUX_DIR`, `DEMUX_STRUCT`, `DEMUX_SUFFIX` | `-d`, `--dem_struct`, `--dem_info` | for demultiplexing stats | Each pool's demultiplex info (e.g. `demultiplex/info/final/`, `_final_info.tsv`); `-d` takes comma-separated folders |
 | `ANNOT` | `--common_annotations` | no | The h5ad annotation JSON (`schema/demul_samples_annotate_h5ad.schema.json`): extra columns (`columnInLogs`) and the folders of each demultiplex version (`demultiplex_paths`) |
@@ -167,6 +167,20 @@ What it needs (`run_update_logs.sh` variable, `update_logs.py` flag):
 
 Without `ANNOT` the table has the pool name (`LAB SAMPLE SAMPLE`) and the map
 file's columns. A pool with none of the files is skipped with a warning.
+
+For cellranger runs use `MAP_FILE=Cellranger_map.tsv` (multiome,
+cellranger-arc), `BAM_DIR` the cellranger outputs dir (`modules:
+cellranger_arc: bams_dir`), `BAM_STRUCT="<sample>/"` and `cr_summ` instead of
+the STARsolo outputs. Its columns follow the CAVATICA map's, with
+`CELLRANGER` in place of `STAR` / `STARsolo`: `REG`, `MULTIOME`, `GEX`, `ATAC`
+(from `summary.csv`), `PICARD` (when Picard was run), and the demultiplexing
+stats once per modality: `GEX_DEMUX` / `GEX_DEMUX_VS` and `ATAC_DEMUX` /
+`ATAC_DEMUX_VS`. The basic stats (`*_DEMUX`) are those of the pool's one count
+matrix, so they're the same for both; vireo's stats (`*_DEMUX_VS`) are each
+modality's (named `..._cdna` and `..._atac` in the demultiplex info). Each
+tool's `DOUBLET_PCT`, `NEGATIVE_PCT`, `N_DEMUXED_CELLS` and `CELL_RENTENTION`
+are added for every demultiplexing tool of the map (`<prefix>DEMUX_CS` /
+`DEMUX_VS`).
 `python3 helper_py_scripts/update_logs.py --help` lists every flag.
 
 ### create_aggregate_matrix.py and run_create_aggregate_matrix.sh: one h5ad of all pools

@@ -15,6 +15,9 @@ Needs:
 Optional:
 
 - ``--picard_dir`` (and ``--pc_struct``): Picard's outputs
+- ``--cr_summ``: cellranger(-arc)'s ``summary.csv`` of each pool, in
+  ``--bam_dir`` / ``--bam_struct`` (e.g. ``<sample>/``); use with a
+  cellranger map (``Cellranger_map.tsv``)
 - ``--demul_dir``, ``--dem_struct`` and ``--dem_info``: the demultiplex info
   of each pool (``<pool>_final_info.tsv`` of rule 'demux_final')
 - ``--common_annotations``: the h5ad annotation JSON
@@ -28,6 +31,13 @@ Optional:
 Without ``--common_annotations`` the table has the pool name
 (``LAB SAMPLE SAMPLE``) and the map file's columns.
 
+The demultiplexing columns of a map are ``<prog> <prefix>DEMUX`` (the
+basic stats) and ``<prog> <prefix>DEMUX_CS`` / ``DEMUX_VS`` (hashsolo's and
+vireo's), e.g. ``STARsolo DEMUX_VS``, or ``CELLRANGER GEX_DEMUX_VS`` and
+``ATAC_DEMUX_VS`` for multiome, whose vireo stats are named by modality
+(``Doublets #cells_vs_cdna``, ``..._atac``). Each tool's doublet and
+negative percentages, demultiplexed cells and retention are added to them.
+
 Example::
 
     python3 update_logs.py -o All_logs.tsv \
@@ -37,7 +47,7 @@ Example::
 
 from __future__ import annotations
 import pandas as pd
-import os, json, logging, sys
+import os, json, logging, re, sys
 import numpy as np
 from time import sleep
 import argparse, warnings # errno
@@ -119,6 +129,26 @@ def star_run_time(start: pd.Series, finish: pd.Series) -> pd.Series:
         return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}:{secs % 60:02d}"
 
     return run_time.map(hhmmss)
+
+
+_DEMUX_TOOL = re.compile(r"^(.*)DEMUX_(CS|VS)$")
+
+
+def demux_tool_columns(columns) -> list[tuple[str, str, str, str]]:
+    """(prog, basic sub_prog, tool sub_prog, tool tag) of each demultiplexing
+    tool in the table, e.g. ('STARsolo', 'DEMUX', 'DEMUX_VS', 'VS') or
+    ('CELLRANGER', 'GEX_DEMUX', 'GEX_DEMUX_VS', 'VS'): the tool's columns
+    whose doublets and the basic stats' starting cells are both there."""
+    cols = set(map(tuple, columns))
+    found = []
+    for prog, sub_prog, metric in columns:
+        m = _DEMUX_TOOL.match(sub_prog)
+        if not m or metric != f"N_DOUBLET_CELLS_{m.group(2)}":
+            continue
+        basic = f"{m.group(1)}DEMUX"
+        if (prog, basic, "N_CELLS_START") in cols:
+            found.append((prog, basic, sub_prog, m.group(2)))
+    return found
 
 
 def get_all_columns(map_df: pd.DataFrame, 
@@ -207,6 +237,8 @@ def get_argument_parser():
         DEFAULT: \"_Solo.out/GeneFull/Summary.csv\"", const="_Solo.out/GeneFull/Summary.csv", default=None)
     parser.add_argument('--ss_bc', nargs='?',  help="Suffix for the output (if not the same as the default one). Absence of this parameter is treated as not intended in the compilation. \
         DEFAULT: \"_Solo.out/Barcodes.stats\"", const="_Solo.out/Barcodes.stats", default=None)
+    parser.add_argument('--cr_summ', nargs='?',  help="Suffix of cellranger's (or cellranger-arc's) summary, found in --bam_dir / --bam_struct. "
+        "Absence of this parameter is treated as not intended in the compilation. DEFAULT: \"summary.csv\"", const="summary.csv", default=None)
     parser.add_argument('--dem_info', nargs='?',  help="Suffix for the output (if not the same as the default one). Absence of this parameter is treated as not intended in the compilation. \
         DEFAULT: \"_STARsolo_info.tsv\"", const="_STARsolo_info.tsv", default=None)
     parser.add_argument('--common_annotations', nargs='?', help="Optional json file that has extra annotations (columns with 'columnInLogs'). \
@@ -289,6 +321,7 @@ def main():
         'ss_gf_s': ['.csv', 'GENEFULL_SUMM'], 
         'ss_bc': ['.stats', 'BARCODE_STATS'], 
         'dem_info': ['.tsv', 'DEMUX'], 
+        'cr_summ': ['.csv', 'CR_SUMMARY'],
         'output_file': ['.tsv', None],
         'map_file': ['.tsv', None]
     }
@@ -418,6 +451,7 @@ def main():
         ss_gene_features = get_filename(bam_dir, bam_st, sample, args.ss_g_f)
         ss_genefull_features = get_filename(bam_dir, bam_st, sample, args.ss_gf_f)
         ss_bc_stats = get_filename(bam_dir, bam_st, sample, args.ss_bc)
+        cr_summary = get_filename(bam_dir, bam_st, sample, args.cr_summ, new_demux=True)
         pc_gc_file = get_filename(pic_dir, pc_st, sample, args.pc_gc)
         pc_rs_file = get_filename(pic_dir, pc_st, sample, args.pc_rs)
         dem_file = get_filename(samp_dem_dir, dem_st, sample, args.dem_info, new_demux=True) # For older formats, use False
@@ -427,7 +461,7 @@ def main():
         all_files = [
             ss_log_final, ss_gene_summary,
             ss_genefull_summary, ss_gene_features,
-            ss_genefull_features, ss_bc_stats,
+            ss_genefull_features, ss_bc_stats, cr_summary,
             pc_gc_file, pc_rs_file, dem_file
         ]
         if not any(all_files):
@@ -442,6 +476,7 @@ def main():
             "PICARD_RNASeq": pc_rs_file, "Gene_Features": ss_gene_features, 
             "GeneFull_Features": ss_genefull_features, "Gene_Summary": ss_gene_summary, 
             "GeneFull_Summary": ss_genefull_summary, "Barcodes_stats": ss_bc_stats, 
+            "CR_summary": cr_summary,
             "Demultiplex_stats": dem_file,
             # FUTURE
             # "Basic_Demultiplex_stats": dem_file_basic,
@@ -456,7 +491,8 @@ def main():
             'RNASEQMETRIC': pc_rs_file, 'GENE_FEATURE': ss_gene_features, 
             'GENEFULL_FEATURE': ss_genefull_features, 
             'GENE_SUMM': ss_gene_summary, 'GENEFULL_SUMM': ss_genefull_summary, 
-            'BARCODE_STATS': ss_bc_stats, 'DEMUX': dem_file
+            'BARCODE_STATS': ss_bc_stats, 'DEMUX': dem_file,
+            'CR_SUMMARY': cr_summary,
         }
         
         for k, v in per_samp_check.items():
@@ -491,20 +527,19 @@ def main():
     # resolve duplicates (keep latest)
     combo_log = combo_log.drop_duplicates(keep="last")
 
-    # --- Convert columns to numeric ---
-    cols_to_convert = [
-        ("STARsolo", "DEMUX", "N_CELLS_START"),
-        ("STARsolo", "DEMUX", "N_CELLS_LOW_MITO_PERCENT"),
-        ("STARsolo", "DEMUX_CS", "N_DOUBLET_CELLS_CS"),
-        ("STARsolo", "DEMUX_CS", "N_NEGATIVE_CELLS_CS"),
-        ("STARsolo", "DEMUX_VS", "N_DOUBLET_CELLS_VS"),
-        ("STARsolo", "DEMUX_VS", "N_NEGATIVE_CELLS_VS"),
-    ]
+    # Demultiplexing tools of the map (STARsolo's or cellranger's, one per
+    # modality for multiome); older map files (e.g. Final_out_MAP_2.tsv)
+    # have no vireo columns
+    demux_tools = demux_tool_columns(combo_log.columns)
 
-    # Older map files (e.g. Final_out_MAP_2.tsv) have no vireo columns
-    for col in cols_to_convert:
-        if col in combo_log.columns:
-            combo_log[col] = pd.to_numeric(combo_log[col], errors="coerce")
+    # --- Convert columns to numeric ---
+    for prog, basic, mode, tag in demux_tools:
+        for col in [(prog, basic, "N_CELLS_START"),
+                    (prog, basic, "N_CELLS_LOW_MITO_PERCENT"),
+                    (prog, mode, f"N_DOUBLET_CELLS_{tag}"),
+                    (prog, mode, f"N_NEGATIVE_CELLS_{tag}")]:
+            if col in combo_log.columns:
+                combo_log[col] = pd.to_numeric(combo_log[col], errors="coerce")
 
     # STARsolo's run time, when the map file has its column
     if ("STAR", "REG", "RUN_TIME") in combo_log.columns:
@@ -515,27 +550,26 @@ def main():
 
     # If the demux file is not used for compilation then skip these steps
     if args.dem_info != None:
-        base = combo_log[("STARsolo", "DEMUX", "N_CELLS_START")]
-        mito = combo_log[("STARsolo", "DEMUX", "N_CELLS_LOW_MITO_PERCENT")]
-
-        for mode in ["DEMUX_CS", "DEMUX_VS"]:
+        for prog, basic, mode, tag in demux_tools:
             try:
-                doublets = combo_log[("STARsolo", mode, f"N_DOUBLET_CELLS_{mode.split('_')[-1]}")]
-                negatives = combo_log[("STARsolo", mode, f"N_NEGATIVE_CELLS_{mode.split('_')[-1]}")]
+                base = combo_log[(prog, basic, "N_CELLS_START")]
+                mito = combo_log[(prog, basic, "N_CELLS_LOW_MITO_PERCENT")]
+                doublets = combo_log[(prog, mode, f"N_DOUBLET_CELLS_{tag}")]
+                negatives = combo_log[(prog, mode, f"N_NEGATIVE_CELLS_{tag}")]
 
                 # Ratios
-                combo_log[("STARsolo", mode, "DOUBLET_PCT")] = doublets.divide(base)
-                combo_log[("STARsolo", mode, "NEGATIVE_PCT")] = negatives.divide(base)
+                combo_log[(prog, mode, "DOUBLET_PCT")] = doublets.divide(base)
+                combo_log[(prog, mode, "NEGATIVE_PCT")] = negatives.divide(base)
 
                 # Derived counts
                 demuxed = mito.subtract(doublets).subtract(negatives)
-                combo_log[("STARsolo", mode, "N_DEMUXED_CELLS")] = demuxed
+                combo_log[(prog, mode, "N_DEMUXED_CELLS")] = demuxed
 
                 # Retention
-                combo_log[("STARsolo", mode, "CELL_RENTENTION")] = demuxed.divide(base)
+                combo_log[(prog, mode, "CELL_RENTENTION")] = demuxed.divide(base)
 
             except Exception as e:
-                print(f"Error processing {mode}: {e}")
+                print(f"Error processing {prog} {mode}: {e}")
 
     # OLD STYLE
     # # Swap correction based on mapping file
@@ -569,12 +603,11 @@ def main():
     #         .str.strip(" ,")
     #         )
 
-    # Make TARGET_COL to use DEMUX_VS, DEMUX_CS, etc. as needed
-    TARGET_COL = ("STARsolo", "DEMUX_VS", "N_CELLS_AFTER_DEMUX_VS")
-
-    combo_log = apply_donor_renaming(
-        combo_log, swap_corr_df, donor_map, donName_map, TARGET_COL, SAMPLE_COL
-    )
+    # Donors of vireo's counts (each modality's, for multiome)
+    for col in [c for c in combo_log.columns if c[2] == "N_CELLS_AFTER_DEMUX_VS"]:
+        combo_log = apply_donor_renaming(
+            combo_log, swap_corr_df, donor_map, donName_map, col, SAMPLE_COL
+        )
 
     combo_log.replace([np.inf, -np.inf], np.nan, inplace=True)
     combo_log.to_csv(out, sep = "\t", index=False)

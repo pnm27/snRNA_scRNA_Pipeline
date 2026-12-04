@@ -31,7 +31,7 @@ The layout is described in `docs/source/sub_workflows.md` (Demultiplexing output
 
 - [ ] hashsolo with `cellranger count`: its barcodes end with `-1` and the HTO counts' (kite) don't, so they need matching (raises an error for now).
 - [ ] Picard metrics for `cellranger count` and multiome runs: Picard runs on STARsolo runs only (it uses STARsolo's `genome_pick` reference).
-- [ ] `update_logs.py`: compile `cellranger count`'s `metrics_summary.csv`.
+- [ ] `update_logs.py`: a map for `cellranger count` (GEX only): `--cr_summ metrics_summary.csv` reads its summary, but `Cellranger_map.tsv` has cellranger-arc's metric names; its demultiplexing columns would be `CELLRANGER DEMUX` / `DEMUX_VS` (untagged vireo stats).
 
 ---
 
@@ -66,7 +66,6 @@ The WASP stage (`until: wasp` / `start: wasp`, see CHANGELOG) covers sc/snRNA-se
 - [ ] Multi-VCF: cellSNP's regions and vireo's donor genotypes don't vary by `vcf_type` yet (only the paths do); hashsolo and split bams aren't supported.
 - [ ] Multiome with hashsolo (`solo` / `both` / `add_*`).
 - [ ] Add `CollectInsertSizeMetrics` for the ATAC modality in multiome (`picard_metrics`).
-- [ ] Add multiome support in `update_logs.py`.
 - [ ] Support ArchR and Signac QC for ATAC QC metrics.
 
 ---

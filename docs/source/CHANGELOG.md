@@ -72,6 +72,7 @@
 - `demul_samples.py` now saves QC-failed genes in the final h5ad under `var` column `QC_pass`
 - Added multiome demultiplexing support in `demux_samples_vireo` (set global `ONLY_VIREO`)
 - Added multiome support in `demul_samples.py` via append mode for vireo
+- Multiome: vireo's stats of each modality are named by it (`Doublets #cells_vs_atac`, `..._cdna`), so `update_logs.py` can tell them apart; they had the same names, and only the first (ATAC) was read
 - `demultiplex_helper_funcs.py`:
   - Added support for annotating outputs using a JSON file
   - Created dataclass for custom outputs and views
@@ -235,6 +236,8 @@
 - Added verbosity as an option to `run_update_logs.sh`.
 - Runs without `--common_annotations`: the table then has the pool name (`LAB SAMPLE SAMPLE`, always written) and the map file's columns. It crashed before (`data` was never set)
 - The default map file is the repo's `Final_out_MAP_2_7_10a_latest_CAVATICA.tsv` (was `Final_out_MAP_2.tsv` in the working directory), also in `run_update_logs.sh`
+- Cellranger runs: `--cr_summ` reads cellranger(-arc)'s `summary.csv` (columns `CELLRANGER REG/MULTIOME/GEX/ATAC`); the demultiplexing columns and their percentages aren't tied to `STARsolo` any more (they crashed with `Cellranger_map.tsv`: `KeyError: ('STARsolo', 'DEMUX', 'N_CELLS_START')`). The percentages are computed for every `<prefix>DEMUX_CS` / `DEMUX_VS` of the map, e.g. multiome's `GEX_DEMUX_VS` and `ATAC_DEMUX_VS`, and swap correction renames the donors of each
+- `Cellranger_map.tsv` follows the CAVATICA map: Picard's columns under `PICARD`, and the demultiplexing stats once per modality (`GEX_DEMUX`, `GEX_DEMUX_VS`, `ATAC_DEMUX`, `ATAC_DEMUX_VS`, with vireo's variant counts)
 - `-d/--demul_dir` is no longer deprecated: the demultiplex info folder(s) when there's no swap correction file. With `--swap_correct` each pool's folder comes from its demultiplex version (`demultiplex_paths`), as before
 - Stops with a clear error instead of crashing or carrying on: an annotation JSON that doesn't match its schema, `wet_lab.` columns without `--wet_lab_file`, `--swap_correct` / `--donorName_correct` without the annotations or their `swap_correction_df` / `individualID_conv_df`
 - The annotation schema is read next to the script, not from `../schema/` of the working directory
