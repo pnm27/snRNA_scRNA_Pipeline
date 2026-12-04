@@ -1,5 +1,19 @@
 #!/usr/bin/bash
 # Runs helper_py_scripts/update_logs.py for the samples in INPUT_FILE
+#
+# Required: INPUT_FILE, BAM_DIR, BAM_STRUCT, OUTPUT_FILE and at least one
+# output in opt_values (or DEMUX_SUFFIX). MAP_FILE defaults to
+# Final_out_MAP_2.tsv in the current directory.
+# Optional (leave empty to skip):
+#   PICARD_DIR, PICARD_STRUCT          Picard's outputs (pc_gc, pc_rs)
+#   DEMUX_DIR, DEMUX_STRUCT, DEMUX_SUFFIX
+#                                      the demultiplex info of each pool
+#   ANNOT                              h5ad annotation JSON: extra columns
+#                                      and each pool's demultiplex version
+#   WET_LAB_FILE                       needed when ANNOT looks up 'wet_lab.' columns
+#   SWAP_CORRECT_DF, DONOR_NAME_CONV_DF
+#                                      rename donors; need ANNOT (it names
+#                                      their columns)
 # Load necessary Modules
 
 declare -A params # contains the parameter for python script
@@ -8,6 +22,7 @@ declare -A args # contains the values for above params
 # DON'T CHANGE THE BELOW SET
 params["BAM_DIR"]="-b"
 params["PICARD_DIR"]="-p"
+params["DEMUX_DIR"]="-d"
 params["MAP_FILE"]="-m"
 params["OUTPUT_FILE"]="-o"
 params["BAM_STRUCT"]="--bam_struct"
@@ -42,10 +57,11 @@ args["MAP_FILE"]="/sc/arion/projects/psychAD/pnm/Final_out_MAP_2.tsv"
 args["OUTPUT_FILE"]="/sc/arion/projects/psychAD/pnm/All_logs.tsv" # REQUIRED
 args["BAM_STRUCT"]="Sample_<sample>*/" # REQUIRED
 args["PICARD_STRUCT"]="Sample_<sample>*/"
+args["DEMUX_DIR"]=""
 args["DEMUX_STRUCT"]="Sample_<sample>*/"
 args["DEMUX_SUFFIX"]="_STARsolo_vS_info.tsv"
 args["WET_LAB_FILE"]=""
-args["ANNOT"]=""
+args["ANNOT"]="" # Optional
 args["SWAP_CORRECT_DF"]=""
 args["DONOR_NAME_CONV_DF"]=""
 
@@ -78,6 +94,13 @@ check_required_args() {
         echo "ERROR: required args not set: ${missing[*]}" >&2
         exit 1
     fi
+
+    for key in SWAP_CORRECT_DF DONOR_NAME_CONV_DF; do
+        if [[ -n "${args[$key]}" && -z "${args[ANNOT]}" ]]; then
+            echo "ERROR: ${key} needs ANNOT (the annotation JSON names its columns)" >&2
+            exit 1
+        fi
+    done
 
     if [[ ! -f "${INPUT_FILE}" ]]; then
         echo "ERROR: INPUT_FILE '${INPUT_FILE}' doesn't exist" >&2

@@ -233,6 +233,11 @@
 - New reference file: `Final_out_MAP_2_7_10a_latest_info.xlsx`.
 - Now, when STARsolo's log file is not present it will still collect info while providing a warning.
 - Added verbosity as an option to `run_update_logs.sh`.
+- Runs without `--common_annotations`: the table then has the pool name (`LAB SAMPLE SAMPLE`, always written) and the map file's columns. It crashed before (`data` was never set)
+- `-d/--demul_dir` is no longer deprecated: the demultiplex info folder(s) when there's no swap correction file. With `--swap_correct` each pool's folder comes from its demultiplex version (`demultiplex_paths`), as before
+- Stops with a clear error instead of crashing or carrying on: an annotation JSON that doesn't match its schema, `wet_lab.` columns without `--wet_lab_file`, `--swap_correct` / `--donorName_correct` without the annotations or their `swap_correction_df` / `individualID_conv_df`
+- The annotation schema is read next to the script, not from `../schema/` of the working directory
+- Fixed: pools without any file got an empty row (some outputs were counted twice as excluded); older MAP files (`Final_out_MAP_2.tsv`, no vireo columns) crashed the number conversion
 
 ### `run_update_logs.sh`
 
@@ -246,6 +251,7 @@
 - `check_required_args` fails fast when a required arg or `INPUT_FILE` is missing
 - Output suffixes are set in one `opt_values` map (empty = default suffix, remove a line to skip that output); unknown keys are warned about and skipped
 - MAP files (`Final_out_MAP_*_latest*.tsv`) map the new vireo variant counts: `N_VARIANTS_PILEUP_VS`, `N_VARIANTS_MATCHED_VS`, `N_VARIANTS_USED_VS`
+- New `DEMUX_DIR` (`-d`): the demultiplex info folder, so demultiplexing stats are compiled without `ANNOT`. `ANNOT` is optional; `SWAP_CORRECT_DF` / `DONOR_NAME_CONV_DF` without it stop the script. The requirements are listed at its top
 - STARsolo's run time: new `(STAR, REG, RUN_TIME)` column after `JOB_FINISH` (`JOB_FINISH - JOB_START` as HH:MM:SS) in the latest MAP files, computed once all samples are compiled; reads `2025-05-13 19:51:55` and STAR's year-less times
 
 ---

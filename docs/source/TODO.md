@@ -74,7 +74,6 @@ The WASP stage (`until: wasp` / `start: wasp`, see CHANGELOG) covers sc/snRNA-se
 ## Code Quality
 
 - [ ] Python logging with the `logging` module in the remaining helper scripts (`update_logs.py` already uses it).
-- [ ] `update_logs.py` needs `--common_annotations`: without it, `data`, `cols_list` and the demux paths are never set and it crashes. Make the annotations optional (and read the annotation schema relative to the script, not the working directory).
 - [ ] Split `demultiplex_helper_funcs.py` (~1,600 lines) into smaller modules, after the config restructure.
 
 ---

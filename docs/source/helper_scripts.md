@@ -142,13 +142,32 @@ python3 helper_py_scripts/donor_bams.py --swap swap_correction.csv \
 ### update_logs.py and run_update_logs.sh: one table of every pool's stats
 
 Compiles STARsolo's, Picard's and the demultiplexing stats of each pool,
-including STARsolo's run time, into one table. Set the paths in the "CHANGE
-THIS" section of `run_update_logs.sh` (`INPUT_FILE`, `BAM_DIR`, `OUTPUT_FILE`,
-`BAM_STRUCT`, ...), then:
+including STARsolo's run time, into one table (one row per pool). Set the
+paths in the "CHANGE THIS" section of `run_update_logs.sh`, then:
 
 ```bash
 bash helper_sh_scripts/run_update_logs.sh
 ```
+
+What it needs (`run_update_logs.sh` variable, `update_logs.py` flag):
+
+| Variable | Flag | Needed | What |
+|---|---|---|---|
+| `INPUT_FILE` | `--samples` | yes | One pool per line (the last folder of the path, with `-cDNA` removed); lines starting with `#` are skipped |
+| `BAM_DIR`, `BAM_STRUCT` | `-b`, `--bam_struct` | yes | STARsolo's outputs of each pool: `<BAM_DIR><BAM_STRUCT>`, `<sample>` replaced by the pool (e.g. `Sample_<sample>*/`) |
+| `OUTPUT_FILE` | `-o` | yes | The table (tsv); if it exists, the new rows are added to it (exact duplicate rows are dropped) |
+| `MAP_FILE` | `-m` | yes (default `Final_out_MAP_2.tsv` in the current folder) | The columns and where each is found. Use a `Final_out_MAP_*_latest*.tsv` for vireo's columns and `RUN_TIME` |
+| `opt_values` | `--ss_l`, `--ss_g_s`, `--ss_gf_s`, `--ss_g_f`, `--ss_gf_f`, `--ss_bc`, `--pc_gc`, `--pc_rs` | at least one | The outputs to compile; an output left out stays empty |
+| `PICARD_DIR`, `PICARD_STRUCT` | `-p`, `--pc_struct` | for `pc_gc`, `pc_rs` | Picard's outputs |
+| `DEMUX_DIR`, `DEMUX_STRUCT`, `DEMUX_SUFFIX` | `-d`, `--dem_struct`, `--dem_info` | for demultiplexing stats | Each pool's demultiplex info (e.g. `demultiplex/info/final/`, `_final_info.tsv`); `-d` takes comma-separated folders |
+| `ANNOT` | `--common_annotations` | no | The h5ad annotation JSON (`schema/demul_samples_annotate_h5ad.schema.json`): extra columns (`columnInLogs`) and the folders of each demultiplex version (`demultiplex_paths`) |
+| `WET_LAB_FILE` | `-w` | when `ANNOT` has `wet_lab.` columns | The wet lab file they look up |
+| `SWAP_CORRECT_DF` | `--swap_correct` | no; needs `ANNOT` with `swap_correction_df` | Renames the donors of the vireo counts, and picks each pool's demultiplex folder by its version (instead of `DEMUX_DIR`) |
+| `DONOR_NAME_CONV_DF` | `--donorName_correct` | no; needs `ANNOT` with `individualID_conv_df` | Renames donors to their final names |
+
+Without `ANNOT` the table has the pool name (`LAB SAMPLE SAMPLE`) and the map
+file's columns. A pool with none of the files is skipped with a warning.
+`python3 helper_py_scripts/update_logs.py --help` lists every flag.
 
 ### create_aggregate_matrix.py and run_create_aggregate_matrix.sh: one h5ad of all pools
 

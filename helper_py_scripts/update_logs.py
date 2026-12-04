@@ -1,4 +1,38 @@
 #!/usr/bin/env python3
+"""One table (one row per pool) of the stats of STARsolo, Picard and the
+demultiplexing, read from each pool's output files.
+
+Needs:
+
+- ``--map_file``: a map file (e.g. ``Final_out_MAP_2.tsv``), the columns of
+  the table and where each value is in the tools' files
+- ``--bam_dir`` and ``--bam_struct``: where each pool's STARsolo outputs are
+- ``--samples``: the pools
+- at least one output to compile (``--ss_l``, ``--ss_g_s``, ``--pc_gc``,
+  ...); an output whose flag isn't given is left empty
+
+Optional:
+
+- ``--picard_dir`` (and ``--pc_struct``): Picard's outputs
+- ``--demul_dir``, ``--dem_struct`` and ``--dem_info``: the demultiplex info
+  of each pool (``<pool>_final_info.tsv`` of rule 'demux_final')
+- ``--common_annotations``: the h5ad annotation JSON
+  (``schema/demul_samples_annotate_h5ad.schema.json``), for extra columns
+  (``columnInLogs``) and the demultiplex version of each pool. Needs
+  ``--wet_lab_file`` when its columns look up the wet lab file
+- ``--swap_correct`` and ``--donorName_correct``: rename the donors in the
+  demultiplex counts; need ``--common_annotations``, which names their
+  columns (``swap_correction_df``, ``individualID_conv_df``)
+
+Without ``--common_annotations`` the table has the pool name
+(``LAB SAMPLE SAMPLE``) and the map file's columns.
+
+Example::
+
+    python3 update_logs.py -m Final_out_MAP_2.tsv -o All_logs.tsv \
+        -b STARsolo_bams/ --bam_struct 'Sample_<sample>*/' --ss_l --ss_g_s \
+        --samples P1 P2
+"""
 
 from __future__ import annotations
 import pandas as pd
@@ -19,6 +53,10 @@ from pathlib import Path
 
 
 log_file = f"{Path(sys.argv[0]).stem}.log"
+# Schema of the annotations (--common_annotations)
+ANNOT_SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "demul_samples_annotate_h5ad.schema.json"
+# Column of the pool name, written with or without annotations
+SAMPLE_COL = ("LAB", "SAMPLE", "SAMPLE")
 logger = logging.getLogger(__name__) # File only (DEFAULT)
 
 # Prevent duplicate messages via the root logger
@@ -129,13 +167,10 @@ def get_argument_parser():
         nargs="*",  # makes it optional
         help=argparse.SUPPRESS  # hide from help output
     )
-    # Old deprecated optional argument
-    parser.add_argument('-d', '--demul_dir', nargs='*',
-        # nargs='?', 
-        # help="Directory (comma-sep) containing demultiplexing stats. DEFAULT: current working directory",
-        help=argparse.SUPPRESS, 
-        # const=os.getcwd(), default=None
-        )
+    parser.add_argument('-d', '--demul_dir', default=None,
+        help="Directory (comma-sep) containing the demultiplex info files (--dem_info). "
+        "With --common_annotations and --swap_correct, each pool's directory comes from "
+        "its demultiplex version ('demultiplex_paths') instead")
 
     # Optional parameters
     parser.add_argument('-m', '--map_file', help="Mapping file that contains info on the headers in the output. DEFAULT: <current working directory>/Final_out_MAP_2.tsv", 
@@ -171,15 +206,17 @@ def get_argument_parser():
         DEFAULT: \"_Solo.out/Barcodes.stats\"", const="_Solo.out/Barcodes.stats", default=None)
     parser.add_argument('--dem_info', nargs='?',  help="Suffix for the output (if not the same as the default one). Absence of this parameter is treated as not intended in the compilation. \
         DEFAULT: \"_STARsolo_info.tsv\"", const="_STARsolo_info.tsv", default=None)
-    parser.add_argument('--common_annotations', nargs='?', help="json file that has extra annotations. By default, it will get these options from the file called annotate_h5ad.json in the root folder. \
-    They will be validated against the schema present in the schema dir.", const="demul_samples_annotate_h5ad.json", default=None
+    parser.add_argument('--common_annotations', nargs='?', help="Optional json file that has extra annotations (columns with 'columnInLogs'). \
+    Validated against schema/demul_samples_annotate_h5ad.schema.json. Without it, the output has the pool name and the map file's columns. \
+    DEFAULT (flag without a value): demul_samples_annotate_h5ad.json", const="demul_samples_annotate_h5ad.json", default=None
     )
     parser.add_argument('--swap_correct', nargs='?', help="A csv or tsv file containing final swap corrected information. Will utilize info from here to figure which version of demultiplexing \
-    was finally used for confirming donor assignments.", const="final_swap_correction.csv", default=None
+    was finally used for confirming donor assignments. Needs --common_annotations ('swap_correction_df' names its columns).", const="final_swap_correction.csv", default=None
     )
     parser.add_argument('-w', '--wet_lab_file', help="Path to file that contains either/all of: HTO info for each set, annotations, etc."
     )
-    parser.add_argument('--donorName_correct', help="A csv file that contains old name and the new name", dest='donName_conv_df')
+    parser.add_argument('--donorName_correct', help="A csv file that contains old name and the new name. "
+        "Needs --common_annotations ('individualID_conv_df' names its columns)", dest='donName_conv_df')
     parser.add_argument('--verbose', '-v', action='count', default=0, 
         help="Increase output verbosity, default is ERROR and above "
         "(e.g. default for ERROR, -v for WARNING, -vv for INFO, -vvv for DEBUG)"
@@ -201,7 +238,7 @@ def main():
     # Parse all values
     bam_dir = args.bam_dir
     pic_dir = args.picard_dir
-    dem_dir = args.demul_dir # DEPRACATED
+    dem_dir = args.demul_dir
     samples = args.samples if args.samples else args.samples_deprecated
 
     # Set Defaults
@@ -211,14 +248,6 @@ def main():
     donor_map = None # Default - Donor map
     donName_map = None # Default - Donor name conversion map
 
-
-    if dem_dir is not None:
-        warnings.warn((
-            "Positional argument for demultiplexing directory "
-            "is deprecated and won't be used. Instead, specify in "
-            "the file provided to key --common_annotations, now."), 
-            DeprecationWarning
-        )
 
     # Resolve which one to use
     if args.samples and args.samples_deprecated:
@@ -231,13 +260,12 @@ def main():
         )
   
 
-    # If annotations is needed then provide the wet lab file
-    if args.common_annotations is not None and args.wet_lab_file is None:
-        warnings.warn(
-            "Annotations are expected as json was provided but Wet lab file was NOT provided. \
-            Annotations might be missing!",
-            UserWarning
-        )
+    # The swap correction and donor name files' columns are named in the annotations
+    if args.common_annotations is None:
+        for flag, val in (('--swap_correct', args.swap_correct),
+                          ('--donorName_correct', args.donName_conv_df)):
+            if val is not None:
+                parser.error(f"{flag} needs --common_annotations, which names its columns")
 
     # If arguments -p (picard_dir) and -d (demultiplex_dir) is not provided
     # then pc_rs and pc_gc; dem_info are implied to be absent
@@ -298,33 +326,46 @@ def main():
         # Catch any other potential exceptions
         print(f"Will create a new file: {out}")
 
+    # Annotations (optional): extra columns and the demultiplex versions
+    data = {"columns": []}
+    demul_dirs = {}
     if args.common_annotations is not None:
 
         # Load the user config
         with open(args.common_annotations) as f:
             data = json.load(f)
 
-        # Load your schema (replace with your actual JSON schema file)
-        with open("../schema/demul_samples_annotate_h5ad.schema.json") as f:
+        with open(ANNOT_SCHEMA) as f:
             schema = json.load(f)
-        # Validate
         validator = Draft202012Validator(schema)
-        errors = sorted(validator.iter_errors(data), key=lambda e: e.path)
-
+        errors = sorted(validator.iter_errors(data), key=lambda e: list(e.path))
         if errors:
-            for err in errors:
-                print("Validation error:", err.message)
-        else:
-            print("Validation successful!")
+            parser.error(
+                f"{args.common_annotations} doesn't match {ANNOT_SCHEMA}:\n"
+                + "\n".join(f"  {'/'.join(map(str, e.path))}: {e.message}" for e in errors)
+            )
 
         # Wet Lab file, Filter wet lab file's columns, if needed
         if has_wet_lab_value_column(data):
+            if args.wet_lab_file is None:
+                parser.error(
+                    f"The columns of {args.common_annotations} look up the wet lab file "
+                    "('wet_lab.' columns): give it with --wet_lab_file"
+                )
             df = auto_read(args.wet_lab_file)
 
-        # Get all columns for the output df
-        extra_cols = [ col["columnInLogs"] for col in data["columns"] if "columnInLogs" in col]
-        cols_list = get_all_columns(map_names, extra_cols)
         demul_dirs = get_demux_paths(data, info=True)
+
+    # Get all columns for the output df; the pool name always comes first
+    extra_cols = [ col["columnInLogs"] for col in data["columns"] if "columnInLogs" in col]
+    if list(SAMPLE_COL) not in extra_cols:
+        extra_cols.insert(0, list(SAMPLE_COL))
+    cols_list = get_all_columns(map_names, extra_cols)
+
+    for flag, val, key in (('--swap_correct', args.swap_correct, 'swap_correction_df'),
+                           ('--donorName_correct', args.donName_conv_df, 'individualID_conv_df')):
+        if val is not None and key not in data:
+            parser.error(f"{flag} needs '{key}' in {args.common_annotations}, which names its columns")
 
     if args.swap_correct is not None:
         swap_corr_df = auto_read(args.swap_correct)
@@ -348,6 +389,7 @@ def main():
         # NEW STYLE ANNOTIONS
         # PROCESS THE DATA
         processed_data = process_columns(data, sample, df).by_logs
+        processed_data.setdefault(SAMPLE_COL, sample)
 
         # create per sample copy of exclude_prog list
         samp_excl_progs = exclude_progs.copy()
@@ -357,13 +399,11 @@ def main():
         pc_st = args.pc_struct.replace("<sample>", sample) if args.pc_struct is not None else ""
         dem_st = args.dem_struct.replace("<sample>", sample) if args.dem_struct is not None else ""
 
-        if 'swap_correction_df' not in data:
-            warnings.warn((
-                "No swap_correction metrics provided! "
-                "Can't write swap corrected statistics!!!"
-            ), UserWarning)
-        else:
-            dem_dir = final_demultiplex_version(data['swap_correction_df'], 
+        samp_dem_dir = dem_dir
+        # Each pool's demultiplex dir comes from its version in the swap
+        # correction file, when given; else from --demul_dir
+        if swap_corr_df is not None:
+            samp_dem_dir = final_demultiplex_version(data['swap_correction_df'], 
                 swap_df=swap_corr_df, pool_name=sample, 
                 demux_paths=demul_dirs, logger=logger
             )
@@ -377,7 +417,7 @@ def main():
         ss_bc_stats = get_filename(bam_dir, bam_st, sample, args.ss_bc)
         pc_gc_file = get_filename(pic_dir, pc_st, sample, args.pc_gc)
         pc_rs_file = get_filename(pic_dir, pc_st, sample, args.pc_rs)
-        dem_file = get_filename(dem_dir, dem_st, sample, args.dem_info, new_demux=True) # For older formats, use False
+        dem_file = get_filename(samp_dem_dir, dem_st, sample, args.dem_info, new_demux=True) # For older formats, use False
 
 
         # Test if at least one of the input files exists
@@ -421,7 +461,7 @@ def main():
                 samp_excl_progs.append(k)
 
 
-        if len(samp_excl_progs) == len(per_samp_check):
+        if set(per_samp_check) <= set(samp_excl_progs):
             skip_sample=True
 
         if skip_sample:
@@ -458,8 +498,10 @@ def main():
         ("STARsolo", "DEMUX_VS", "N_NEGATIVE_CELLS_VS"),
     ]
 
+    # Older map files (e.g. Final_out_MAP_2.tsv) have no vireo columns
     for col in cols_to_convert:
-        combo_log[col] = pd.to_numeric(combo_log[col], errors="coerce")
+        if col in combo_log.columns:
+            combo_log[col] = pd.to_numeric(combo_log[col], errors="coerce")
 
     # STARsolo's run time, when the map file has its column
     if ("STAR", "REG", "RUN_TIME") in combo_log.columns:
@@ -526,7 +568,6 @@ def main():
 
     # Make TARGET_COL to use DEMUX_VS, DEMUX_CS, etc. as needed
     TARGET_COL = ("STARsolo", "DEMUX_VS", "N_CELLS_AFTER_DEMUX_VS")
-    SAMPLE_COL = ("LAB", "SAMPLE", "SAMPLE")
 
     combo_log = apply_donor_renaming(
         combo_log, swap_corr_df, donor_map, donName_map, TARGET_COL, SAMPLE_COL
