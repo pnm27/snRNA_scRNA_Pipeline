@@ -14,10 +14,24 @@ split_bams:
 A bam with no index (<bam>.bai) is skipped with a warning. Donors found in
 only one modality are reported (they get WASP of that modality only).
 
+A pattern without {donor} is of libraries that aren't multiplexed (one
+donor each): the donor is the pool. E.g. STARsolo's bams, or cellranger's
+or cellranger-arc's:
+
+  python3 helper_py_scripts/make_wasp_samples.py \\
+      --cDNA 'projdir/STARsolo/Sample_{pool}-cDNA/{pool}-cDNA_Aligned.sortedByCoord.out.bam' \\
+      -o wasp_samples.tsv
+  python3 helper_py_scripts/make_wasp_samples.py \\
+      --cDNA '/path/to/{pool}/outs/gex_possorted_bam.bam' \\
+      --ATAC '/path/to/{pool}/outs/atac_possorted_bam.bam' -o wasp_samples.tsv
+
+The donor's genotype ID is then the pool's name, unless the run's sample
+names table (modules: wasp: sample_names) gives the pool's vcfID.
+
 --mbv writes the table of a 'workflow: start: identify_swaps' run (default
-mbv_samples.tsv): the bams QTLtools-mbv checks as they are. {donor} is then
-optional: without it the table has no donor column (the donor is the pool),
-e.g. the bams of cellranger-arc runs of one donor each:
+mbv_samples.tsv): the bams QTLtools-mbv checks as they are. Without
+{donor} its table has no donor column (the donor is the pool), e.g. the
+bams of cellranger-arc runs of one donor each:
 
   python3 helper_py_scripts/make_wasp_samples.py --mbv \\
       --cDNA '/path/to/{pool}/outs/gex_possorted_bam.bam' \\
@@ -129,10 +143,12 @@ def write_unfinished(args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--cDNA', help="pattern of the cDNA bams, with {pool} and {donor}")
-    ap.add_argument('--ATAC', help="pattern of the ATAC bams, with {pool} and {donor}")
+    ap.add_argument('--cDNA', help="pattern of the cDNA bams, with {pool} and (if the "
+                                   "pool has several donors) {donor}")
+    ap.add_argument('--ATAC', help="pattern of the ATAC bams, with {pool} and (if the "
+                                   "pool has several donors) {donor}")
     ap.add_argument('--mbv', action='store_true',
-                    help="write an MBV samples table (start: identify_swaps); {donor} is optional")
+                    help="write an MBV samples table (start: identify_swaps)")
     ap.add_argument('-o', '--out', help="default: wasp_samples.tsv, mbv_samples.tsv with --mbv, or "
                                            "wasp_samples.unfinished.tsv with --unfinished")
     ap.add_argument('--absolute', action='store_true', help="write absolute bam paths")
@@ -153,9 +169,15 @@ def main():
 
     rows, per_modality = [], {}
     for modality, pattern in patterns.items():
-        bams = find_bams(pattern, need_donor=not args.mbv)
+        bams = find_bams(pattern, need_donor=False)
         if not bams:
             sys.exit(f"No {modality} bams match {pattern}")
+        if '{donor}' not in pattern and not args.mbv:
+            # Not multiplexed: the WASP table needs a donor, the pool
+            print(f"--{modality}: no {{donor}}: one donor per pool, named after the pool "
+                  "(its genotype ID too, unless the sample names table gives its vcfID)",
+                  file=sys.stderr)
+            bams = {(pool, pool): bam for (pool, _), bam in bams.items()}
         per_modality[modality] = set()
         for (pool, donor), bam in sorted(bams.items()):
             if not os.path.exists(f"{bam}.bai"):

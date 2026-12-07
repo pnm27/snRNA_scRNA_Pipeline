@@ -389,7 +389,7 @@ S1	ATAC	/path/to/S1/outs/atac_possorted_bam.bam
 
 ## WASP samples table (wasp_samples.tsv)
 
-`modules: wasp: samples`. Required for `workflow: until: wasp` and `start: wasp`. It lists the per-donor bams to WASP-filter, and each donor's genotype ID. Tab-separated, or comma-separated for `.csv`, with one row per donor bam; the columns are found by these names (`helper_py_scripts/make_wasp_samples.py` writes it from per-donor bams, e.g. split bams: see [Helper scripts](helper_scripts.md)):
+`modules: wasp: samples`. Required for `workflow: until: wasp` and `start: wasp`. It lists the per-donor bams to WASP-filter, and each donor's genotype ID. Tab-separated, or comma-separated for `.csv`, with one row per donor bam; the columns are found by these names (`helper_py_scripts/make_wasp_samples.py` writes it from per-donor bams, e.g. split bams, or from the bams of libraries that aren't multiplexed (STARsolo, cellranger, cellranger-arc), with the pool as the donor: see [Helper scripts](helper_scripts.md)):
 
 | column | type | required | description | example |
 |---|---|---|---|---|

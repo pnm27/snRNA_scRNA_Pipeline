@@ -55,7 +55,8 @@ python3 helper_py_scripts/migrate_config.py new_config.yaml --in-place
 
 Lists per-donor bams as the WASP samples table (`modules: wasp: samples`, for a
 `start: wasp` run; see [the WASP samples table](optional_inputs)). Each modality
-gets a path pattern with `{pool}` and `{donor}`; bams without a `.bai` are
+gets a path pattern with `{pool}` and `{donor}` (no `{donor}` for libraries of
+one donor each, below); bams without a `.bai` are
 skipped, and donors with only one modality's bam are reported. `--absolute`
 writes absolute paths.
 
@@ -89,6 +90,29 @@ python3 helper_py_scripts/make_wasp_samples.py --mbv \
 
 A wildcard can be in a pattern more than once, with the same value each time
 (e.g. STARsolo's `Sample_{pool}-cDNA/{pool}-cDNA_Aligned.sortedByCoord.out.bam`).
+
+Libraries that aren't multiplexed (one donor each) work for WASP too: leave
+`{donor}` out of the pattern and the donor is the pool (the table still has a
+donor column, as WASP needs one). The donor's genotype ID is then the pool's
+name, unless the run's [sample names table](optional_inputs.md#wasp-sample-names)
+gives the pool's `vcfID` (a row with the pool and no donor). For STARsolo's
+bams (in its `bams_dir`), cellranger's, or cellranger-arc's:
+
+```bash
+python3 helper_py_scripts/make_wasp_samples.py \
+    --cDNA 'projdir/STARsolo/Sample_{pool}-cDNA/{pool}-cDNA_Aligned.sortedByCoord.out.bam' \
+    -o wasp_samples.tsv
+python3 helper_py_scripts/make_wasp_samples.py \
+    --cDNA '/path/to/{pool}/outs/possorted_genome_bam.bam' -o wasp_samples.tsv
+python3 helper_py_scripts/make_wasp_samples.py \
+    --cDNA '/path/to/{pool}/outs/gex_possorted_bam.bam' \
+    --ATAC '/path/to/{pool}/outs/atac_possorted_bam.bam' -o wasp_samples.tsv
+```
+
+These bams hold every read of the library, not just those of called cells,
+so WASP takes longer than on split bams. The cDNA remap uses the config's STAR
+index (`references`), which needs the same genome build as the aligner that
+made the bams.
 
 `--unfinished` writes the rows of a WASP samples table whose donor bam isn't
 WASP-filtered yet in `--wasp_dir` (default `wasp_samples.unfinished.tsv`), to
