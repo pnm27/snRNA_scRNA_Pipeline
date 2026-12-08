@@ -304,7 +304,7 @@ rule wasp_check_inputs:
 # them nor waits for them: a run of their own, after (or between) the
 # batches, with any batch's config (only its wasp_dir is used):
 #
-#   snakemake --configfile <config> wasp_stats --use-conda ...
+#   snakemake wasp_stats --configfile <config> --use-conda ...
 #
 # No files declared: the donors' stats files would tie it to their jobs
 # (whose donors another batch's samples table doesn't have), and it runs

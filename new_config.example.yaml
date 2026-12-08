@@ -410,7 +410,7 @@ modules:
         bwa_index: null  # bwa-indexed fasta; null: cellranger-arc's fasta/genome.fa (start: wasp: required)
         extra_params: "-M -Y"
       drop_duplicates: marked  # marked: remove the aligner's duplicates (0x400) after WASP; or none
-    wasp_dir: projdir/wasp_bams/  # outputs; stats of all batches: snakemake --configfile <config> wasp_stats
+    wasp_dir: projdir/wasp_bams/  # outputs; stats of all batches: snakemake wasp_stats --configfile <config>
     work_dir: projdir/wasp_tmp/  # large temporary files, removed per job
   deeptools:
     fold_struct: "Sample-{pool}"

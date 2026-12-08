@@ -525,7 +525,7 @@ The remap references must be those the bams were aligned to: by default STARsolo
 4. `wasp_stats`, a run of its own (not part of the donors' runs): the table, summary and plots of every donor in each modality's folder (`wasp_stats.py summarize --collect <wasp_dir><modality>/`), whatever the config's samples table lists, so donors run in batches (one samples table, then the next, into the same `wasp_dir`) all end up in it. A batch's run neither makes nor waits for them. Run it after the batches (or between them, to look) with any batch's config; only its `wasp_dir` is used:
 
    ```bash
-   snakemake --configfile wasp_config.batchN.yaml wasp_stats --profile <cluster profile> --workflow-profile workflow_profile --use-conda
+   snakemake wasp_stats --configfile wasp_config.batchN.yaml --profile <cluster profile> --workflow-profile workflow_profile --use-conda
    ```
 
    It declares no files (the donors' stats files would tie it to their jobs, whose donors another batch's table doesn't have), so it runs every time it's asked for. Its files are written to a temporary name and moved into place, so a reader never sees half of one. Each run writes its own log, named by its start time (`<wasp_dir>logs/wasp_stats.<YYYYmmdd_HHMMSS>.log`, so earlier runs' logs are kept): when it started and ended, the host, the pipeline's folder and commit, the config file(s), and per modality every donor stats file it joined (with its modification time) and the files it wrote. Snakemake's job log says where it is, and so does a failure.
@@ -610,10 +610,10 @@ python3 helper_py_scripts/make_wasp_samples.py --unfinished wasp_samples.batch1.
 The batches don't make the joined stats (`wasp_stats.tsv`, `wasp_summary.tsv`, `wasp_plots.pdf`). Make them after the last batch, or at any time to look at the donors done so far, with any batch's config:
 
 ```bash
-snakemake --configfile wasp_config.batchN.yaml wasp_stats --profile <cluster profile> --workflow-profile workflow_profile --use-conda
+snakemake wasp_stats --configfile wasp_config.batchN.yaml --profile <cluster profile> --workflow-profile workflow_profile --use-conda
 ```
 
-It joins every donor's stats file in `<wasp_dir><modality>/` of each modality, rows sorted by pool, then final donor, and runs each time it's asked for. Or make them by hand, without Snakemake:
+The target goes before `--configfile`: that option takes several files, so a target after it is read as a config file (`No such file or directory: 'wasp_stats'`). It joins every donor's stats file in `<wasp_dir><modality>/` of each modality, rows sorted by pool, then final donor, and runs each time it's asked for. Or make them by hand, without Snakemake:
 
 ```bash
 python3 helper_py_scripts/wasp_stats.py summarize --collect /path/to/wasp_bams/cDNA -o /path/to/wasp_bams/cDNA

@@ -22,7 +22,7 @@ MBV block, 'identify_swaps: samples' (the bams of 'start: identify_swaps') and
 naming wasp (e.g. STARsolo_split_bams_wasp) becomes 'until: wasp'.
 Their comments say what the WASP module needs (pysam, PyTables) and that
 the stats of all batches into 'wasp_dir' are a run of their own
-(snakemake --configfile <config> wasp_stats).
+(snakemake wasp_stats --configfile <config>).
 
 A config already in the new layout gets only the keys added since that
 it lacks (e.g. 'modules: wasp', 'split_bams: modalities', 'identify_swaps:
@@ -228,7 +228,7 @@ WASP_MODULE = 'wasp/2021-04'
 WASP_MODULE_COMMENT = ("env module of WASP (sets WASP_HOME; its python has pysam, "
                        "PyTables), for until: wasp")
 # The stats of all batches into wasp_dir are a run of their own (rule wasp_stats)
-WASP_DIR_COMMENT = "outputs; stats of all batches: snakemake --configfile <config> wasp_stats"
+WASP_DIR_COMMENT = "outputs; stats of all batches: snakemake wasp_stats --configfile <config>"
 
 SAMPLE_NAMES_COMMENT = ("pool[, donor], final_donor, vcfID: final donors and genotype ID(s) "
                         "of pools (or donors)")

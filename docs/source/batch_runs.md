@@ -91,7 +91,7 @@ samp1   /abs/root/dayA/samp1/samp1_Aligned.sortedByCoord.out.bam
 
 ## WASP
 
-**Change:** the samples table (`modules: wasp: samples`): some rows per batch. **Keep:** `wasp_dir`. The stats of all donors there are joined by a run of their own after the batches (`snakemake --configfile <any batch's config> wasp_stats --use-conda`), not by the batches; each such run's log (`<wasp_dir>logs/wasp_stats.<time>.log`) lists the donors' stats files it joined. See "Samples in batches" under [Usage](sub_workflows.md#usage) of the WASP section.
+**Change:** the samples table (`modules: wasp: samples`): some rows per batch. **Keep:** `wasp_dir`. The stats of all donors there are joined by a run of their own after the batches (`snakemake wasp_stats --configfile <any batch's config> --use-conda`), not by the batches; each such run's log (`<wasp_dir>logs/wasp_stats.<time>.log`) lists the donors' stats files it joined. See "Samples in batches" under [Usage](sub_workflows.md#usage) of the WASP section.
 
 ## For every batch
 

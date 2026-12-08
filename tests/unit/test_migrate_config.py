@@ -386,6 +386,6 @@ def test_wasp_comments():
     """The WASP block's notes: the stats run at wasp_dir, the module's needs."""
     text = migrate_text(load(OLD_EXAMPLE))
     assert "wasp_dir: projdir/wasp_bams/  # outputs; stats of all batches: " \
-           "snakemake --configfile <config> wasp_stats" in text
+           "snakemake wasp_stats --configfile <config>" in text
     assert "wasp: wasp/2021-04  # env module of WASP (sets WASP_HOME; its python has " \
            "pysam, PyTables)" in text
