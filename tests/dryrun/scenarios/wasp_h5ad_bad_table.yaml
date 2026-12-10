@@ -1,0 +1,24 @@
+# A problem in the WASP counts' input table stops the run, saying which
+# standalone:
+# setup: mkdir -p geno && touch geno/snp_index.h5 geno/snp_tab.h5 geno/haps.h5
+# setup: printf "pool\tdonor\tsample\tbam\nP9\tD9\tG9\tbams/P9/D9.bam\n" > wasp_samples.tsv
+# setup: printf "h5ad\tbefore_bam\tafter_bam\tDonor\nh/P1.h5ad\ts/D1.bam\tw/D1.bam\tD1\n" > wasp_h5ad.tsv
+# targets: wasp_h5ad
+# fails: obs columns that select cells are written obs:<column>
+workflow:
+  start: wasp
+  until: wasp
+references:
+  tools:
+    wasp: wasp/0.3.4
+modules:
+  wasp:
+    samples: wasp_samples.tsv
+    genotypes:
+      main:
+        h5_dir: geno/
+    rna:
+      remap:
+        genome: star_idx/
+    h5ad:
+      table: wasp_h5ad.tsv

@@ -92,6 +92,7 @@ include: "rules/identify_swaps.smk"
 include: "rules/wasp/common.smk"
 include: "rules/wasp/rna.smk"
 include: "rules/wasp/atac.smk"
+include: "rules/wasp/h5ad.smk"
 include: "rules/deeptools.smk"
 include: "rules/cellranger.smk"
 

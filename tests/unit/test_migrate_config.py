@@ -389,3 +389,18 @@ def test_wasp_comments():
            "snakemake wasp_stats --configfile <config>" in text
     assert "wasp: wasp/2021-04  # env module of WASP (sets WASP_HOME; its python has " \
            "pysam, PyTables)" in text
+
+
+def test_new_layout_update_wasp_h5ad():
+    """A WASP block from before the WASP counts of h5ads gets 'h5ad' after
+    'work_dir', as in the example, and the text is otherwise as it was."""
+    text = open(EXAMPLE).read()
+    lines = text.splitlines(keepends=True)
+    start = next(i for i, l in enumerate(lines) if l.startswith('    h5ad:'))
+    end = start + 1
+    while lines[end].startswith('      '):
+        end += 1
+    before = ''.join(lines[:start] + lines[end:])
+    after = migrate_text(before)
+    assert after == text
+    assert migrate_text(after) == after

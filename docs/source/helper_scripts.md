@@ -134,6 +134,43 @@ has a folder in `--wasp_dir`. It reads the table as the pipeline does
 (`lib/wasp.py`), so it needs the pipeline's python packages (e.g. the snakemake
 env).
 
+### make_wasp_h5ad_table.py: the input table of the WASP counts of h5ads
+
+Writes the input table of rule `wasp_correct_h5ad` (`modules: wasp: h5ad:
+table`; see [WASP counts of processed h5ads](sub_workflows.md#wasp-counts-of-processed-h5ads))
+for the two usual cases, from path patterns with `{pool}` and, for pools of
+several donors, `{donor}`. `--before` is the bam WASP read: you name it, as
+only you know which split WASP read (check it against the `bam` column of
+the WASP samples table). `--after` defaults to
+`<wasp_dir>cDNA/{pool}/{donor}.after_wasp.bam` (`--wasp_dir`).
+
+Libraries that aren't multiplexed, from the aligner's bams (WASP named the
+donor after the pool):
+
+```bash
+python3 helper_py_scripts/make_wasp_h5ad_table.py \
+    --h5ad 'processed/{pool}.h5ad' \
+    --before 'projdir/STARsolo/Sample_{pool}-cDNA/{pool}-cDNA_Aligned.sortedByCoord.out.bam' \
+    --wasp_dir projdir/wasp_bams/ -o wasp_h5ad.tsv
+```
+
+Pools, from the donors' split bams; `--donor_column` is the h5ad's obs
+column whose values are the bams' `{donor}`:
+
+```bash
+python3 helper_py_scripts/make_wasp_h5ad_table.py \
+    --h5ad 'processed/{pool}_final.h5ad' \
+    --before 'projdir/STARsolo_split_filt_bams/final/Sample_{pool}-cDNA/{donor}.bam' \
+    --wasp_dir projdir/wasp_bams/ --donor_column Donor -o wasp_h5ad.tsv
+```
+
+- **One h5ad of every pool:** give `--h5ad` without `{pool}`, and `--pool_column`, the obs column whose values are the bams' `{pool}`.
+- **Names:** an `--h5ad` pattern with `{pool}` names each h5ad's outputs after its pool (the `name` column).
+- **Aligner:** `--aligner` writes an `aligner` column; without it, the config's aligner is used.
+- **Absolute paths:** `--absolute` writes them.
+
+Rows are written only when the h5ad, the before bam and the after bam exist; the others are listed in warnings. So are the WASP bams of these pools that no before bam matches, e.g. donors renamed by the swap correction (WASP names its bams by the final donor). Write those rows by hand. The table is checked as the rule reads it.
+
 ### create_filter_perPool_vcf.py and filter_perPool_vcf.bash: filtered per-pool VCFs
 
 Filters each pool's VCF of a folder, as an LSF array job (one task per
@@ -516,6 +553,24 @@ python3 helper_py_scripts/wasp_stats.py summarize P1/stats/*.stats.tsv \
     --stats wasp_stats.tsv --summary wasp_summary.tsv --plots wasp_plots.pdf
 python3 helper_py_scripts/wasp_stats.py summarize --collect wasp_bams/cDNA -o wasp_bams/cDNA \
     --log wasp_bams/logs/wasp_stats.$(date +%Y%m%d_%H%M%S).log
+```
+
+### wasp_correct_h5ad.py: an h5ad's counts without the UMIs WASP removed
+
+Run by rule `wasp_correct_h5ad` (target `wasp_h5ad`), one h5ad of the input table at a time (`--h5ad`). For each bam pair, the script:
+
+- reads the before and after bams side by side to find the reads WASP removed,
+- keeps the UMIs with no read left in the after bam,
+- subtracts them from the raw counts (`--counts_layer`).
+
+It writes the h5ad with `layers['wasp_counts']`, `obs['wasp_removed_umis']`, `obs['wasp_corrected']` and `uns['wasp_correction']`, plus the stats (`--stats`) and the removed UMIs (`--removed`).
+
+It stops when the before bam isn't the one WASP read, or when the check of `--check_cells` cells per pair (before-bam UMIs against the h5ad's counts) correlates under `--min_check_r`. `--threads` sets how many bam pairs are read at a time. It needs pysam and anndata (`envs/pysam.yaml`). See [WASP counts of processed h5ads](sub_workflows.md#wasp-counts-of-processed-h5ads).
+
+```bash
+python3 helper_py_scripts/wasp_correct_h5ad.py --table wasp_h5ad.tsv --h5ad processed/P1_final.h5ad \
+    --aligner STARsolo --counts_layer counts -o wasp_h5ad/P1.wasp.h5ad \
+    --stats wasp_h5ad/stats/P1.wasp_h5ad_stats.tsv --removed wasp_h5ad/stats/P1.removed_umis.tsv.gz --threads 4
 ```
 
 ## Python modules

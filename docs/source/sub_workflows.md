@@ -438,6 +438,8 @@ rules/wasp/common.smk     wasp_snp2h5, wasp_check_inputs, wasp_stats, input func
                           wasp_prepare_<rna|atac>, wasp_finish_<rna|atac>
 rules/wasp/rna.smk        wasp_remap_rna  (STAR)
 rules/wasp/atac.smk       wasp_remap_atac (bwa-mem)
+rules/wasp/h5ad.smk       wasp_correct_h5ad, wasp_h5ad (WASP counts of processed h5ads, cDNA)
+lib/wasp_h5ad.py          its input table and paths
 helper_sh_scripts/wasp_donor.sh   per-donor steps shared by both (prepare / finish)
 ```
 
@@ -630,6 +632,97 @@ Several datasets in one table, summary and plots:
 python3 helper_py_scripts/wasp_stats.py summarize A4/wasp_bams/cDNA/wasp_stats.tsv A13/wasp_bams/cDNA/wasp_stats.tsv \
     --labels A4 A13 -o wasp_all/
 ```
+
+### WASP counts of processed h5ads
+
+The h5ads made from the aligner's counts (and processed since) still count the reads WASP removed. Rule `wasp_correct_h5ad` (`rules/wasp/h5ad.smk`, `helper_py_scripts/wasp_correct_h5ad.py`) adds, to a copy of each h5ad, its raw counts minus the UMIs WASP removed. Nothing in the h5ad is changed or recounted: cell types, clusters and the original counts stay, and only the cell × gene entries WASP touched differ. cDNA only: sc/snRNA-seq aligned by STARsolo, and the GEX part of multiome aligned by cellranger-arc.
+
+For each bam pair of an h5ad:
+
+1. The before bam (the one WASP read) and the after bam (the one it wrote) are read side by side by position, which gives the reads WASP removed. A read of the after bam that isn't in the before bam stops the job, and so does a cell with reads in the before bam and none left in the after bam: the before bam isn't the one WASP read.
+2. A removed read's UMI (cell barcode, UMI, gene) is lost only if no read of it is left in the after bam (a second pass over the after bam).
+3. The lost UMIs are subtracted from the h5ad's raw counts, floored at 0.
+
+Reads that count are those the aligner counts: primary, MAPQ 255, a cell of the row, a UMI (`UB`) and one gene (`GX`). With cellranger / cellranger-arc, also the `xf` tag: confidently mapped to a feature (bit 1, not bit 2), and only UMIs it counted (a read with bit 8).
+
+A run of its own, after WASP, with any config that has the input table (with `start: wasp`, the WASP run's config plus `modules: wasp: h5ad`):
+
+```yaml
+modules:
+  wasp:
+    h5ad:
+      table: wasp_h5ad.tsv       # see below; helper_py_scripts/make_wasp_h5ad_table.py
+      out_dir: projdir/wasp_h5ad/
+      aligner: STARsolo          # or cellranger_arc; null: workflow: aligner
+      counts_layer: counts       # raw counts: a layer, raw (adata.raw) or X
+      gene_id_column: null       # var column of the Ensembl IDs; null: gene_ids, gene_id, gene_ID, ensembl_id, else var names
+      barcode_column: null       # obs column of the barcodes; null: obs names
+      gene_tag: GX
+      check_cells: 100           # cells per bam pair checked against the h5ad's counts; 0: none
+      min_check_r: 0.9           # the check's smallest correlation; 0: report only
+```
+
+```bash
+snakemake wasp_h5ad --configfile wasp_config.yaml --profile <cluster profile> --workflow-profile workflow_profile --use-conda
+```
+
+The target goes before `--configfile` (as for `wasp_stats`). One job per h5ad (`envs/pysam.yaml`; by default 4 cores, one bam pair each at a time, 32 GB, 6 hours, more on a retry). Outputs:
+
+```text
+<out_dir><name>.wasp.h5ad                    the h5ad, with
+                                             layers['wasp_counts']     raw counts minus the removed UMIs
+                                             obs['wasp_removed_umis']  UMIs subtracted from the cell
+                                             obs['wasp_corrected']     whether a row of the table had the cell
+                                             uns['wasp_correction']    the settings and the stats of each row
+<out_dir>stats/<name>.wasp_h5ad_stats.tsv    one row per bam pair: reads, removed reads and UMIs, cells changed, cells_not_in_wasp, the check
+<out_dir>stats/<name>.removed_umis.tsv.gz    cell, gene_id, removed_umis (every gene of the counts)
+<out_dir>logs/<name>.log
+```
+
+Use `wasp_counts` (or pseudobulks of it, per donor and cell type) for allele-sensitive analyses such as QTL mapping, and normalize it as the original counts were. The cell annotations stay those of the original counts.
+
+#### The input table
+
+`modules: wasp: h5ad: table`, tab-separated (or `.csv`), one row per bam pair, i.e. per group of cells of an h5ad:
+
+| column | |
+|---|---|
+| `h5ad` | the processed h5ad, with raw counts (`counts_layer`) |
+| `before_bam` | the bam WASP read, coordinate-sorted: the aligner's bam of a library that isn't multiplexed, or a donor's split bam |
+| `after_bam` | the bam WASP wrote: `<wasp_dir>cDNA/<pool>/<final_donor>.after_wasp.bam` |
+| `name` | optional: names the outputs. Empty, or no column: the h5ad's file name without `.h5ad`. One name per h5ad, one h5ad per name: give one when the h5ads of different pools have the same file name |
+| `aligner` | optional: `STARsolo`, `cellranger` or `cellranger_arc`, one per h5ad. Empty, or no column: `modules: wasp: h5ad: aligner`, else `workflow: aligner` |
+| `obs:<column>` | optional, any number: the row's cells are those whose obs `<column>` has this value (e.g. `obs:Donor`; `obs:pool` too for an h5ad of several pools); empty: any value. No `obs:` column: every cell of the h5ad (one row per h5ad) |
+
+A library that isn't multiplexed, from STARsolo's bam:
+
+```text
+h5ad                  before_bam                                                         after_bam
+proc/S001.h5ad        projdir/STARsolo/Sample_S001-cDNA/S001-cDNA_Aligned.sortedByCoord.out.bam   wasp_bams/cDNA/S001/S001.after_wasp.bam
+```
+
+A pool, from the donors' split bams:
+
+```text
+name  h5ad                 before_bam                                                  after_bam                                  obs:Donor
+P1    proc/P1_final.h5ad   projdir/STARsolo_split_filt_bams/final/Sample_P1-cDNA/D1.bam  wasp_bams/cDNA/P1/D1.after_wasp.bam   D1
+P1    proc/P1_final.h5ad   projdir/STARsolo_split_filt_bams/final/Sample_P1-cDNA/D2.bam  wasp_bams/cDNA/P1/D2.after_wasp.bam   D2
+```
+
+`helper_py_scripts/make_wasp_h5ad_table.py` writes it for these two cases (see [Helper scripts](helper_scripts.md)).
+
+#### Input notes
+
+- **The before bam is the one WASP read, and only you can say which that is.** With `start: wasp` it's the `bam` column of the WASP samples table; after `until: wasp` it's that run's split bam (`final/`). A dataset that was split more than once (e.g. again to check it with QTLtools-mbv) has several bams per donor: give the one WASP read. A wrong one stops the job in two ways: reads of the after bam that it doesn't have, or a cell of the row with reads in it (10 or more) and none in the after bam, which WASP never read (e.g. a cell another demultiplexing version gave to this donor). A bam with more reads, but the same ones for the row's cells, gives the same result: reads of other cells are ignored (e.g. the pool's bam instead of the donor's split bam).
+- **The after bam is named by the final donor** (after swap correction, the WASP samples table's `final_donor`), not always the split bam's donor. `make_wasp_h5ad_table.py` matches `<donor>.after_wasp.bam` and lists the WASP bams it couldn't match. Write those rows by hand.
+- **Each row's cells must be the cells of its before bam.** For a split bam, these are the cells the demultiplexing gave to that donor. Select them with a donor column that holds exactly those cells (if the swap correction only renamed donors, the original or the corrected column both work, with the matching values). Cells in no row (doublets, unassigned, donors with no WASP bam) keep their counts, with `wasp_corrected` False. Two rows can't share a cell.
+- **Barcodes** are matched on their sequence (the longest run of A, C, G, T, N), so a `-1` suffix (cellranger-arc's `CB` has it, STARsolo's doesn't) or a pool prefix in the obs names doesn't matter. A row must hold one library: the same sequence twice among its cells stops the job. Give an h5ad of several pools an `obs:` column of the pool. When the obs names aren't barcodes, `barcode_column` names the obs column that has them.
+- **Raw counts only.** `counts_layer` is the layer of the raw (unnormalized) counts, `raw` for `adata.raw`, or `X`. Values that aren't whole numbers give a warning. With `raw`, `wasp_counts` has the genes of `var` (a layer has the h5ad's shape), and `removed_umis.tsv.gz` has every gene of `raw`, so it can be applied to the full matrix. Counts already corrected for ambient RNA (e.g. CellBender) get an approximate correction: some of the removed UMIs were taken out already.
+- **Genes** are matched on the bam's `GX` (Ensembl IDs) against `gene_id_column`, also without a version suffix (`ENSG….5`). With the gene symbols as var names and no ID column, nothing matches and the check stops the job. cellranger-arc's h5ads also have the Peaks features: only the Gene Expression ones can match.
+- **STARsolo GeneFull counts (snRNA-seq).** `GX` may be of one feature type only, e.g. `Gene` (exons), so intronic reads would have no gene and their UMIs wouldn't be subtracted. The check then shows fewer UMIs in the bam than in the h5ad (`check_ratio` well under 1). Look at it before using the counts.
+- **The check.** For `check_cells` random cells of each bam pair, the UMIs counted from the before bam are compared with the h5ad's raw counts: correlation `check_r` and the ratio of the totals `check_ratio`, in the stats. A correlation under `min_check_r` stops the job with no h5ad written: the stats file is still written, for a look. A ratio far from 1 means the counts aren't of the same reads (other genes, features or filters); STARsolo's multimapper or EM counts aren't in the bam's MAPQ 255 reads either.
+- **What's declared.** The table and the h5ads are the job's inputs (ancient: a newer h5ad doesn't rerun it). The bams aren't, since the WASP bams would tie the job to the WASP rules of the run's samples table. The script checks they're there. After WASP remakes a bam, rerun with `--forcerun wasp_correct_h5ad`.
+- **Time and memory.** Each bam pair is read about three times (before and after side by side, then the after bam again), roughly 10 to 30 minutes for a donor bam. The h5ad and its counts are in memory (as float32).
 
 ```{eval-rst}
 .. autosummary::

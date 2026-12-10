@@ -288,6 +288,30 @@ def atac_block() -> CommentedMap:
     return atac
 
 
+H5AD_COMMENT = "WASP counts of processed h5ads (cDNA): snakemake wasp_h5ad --configfile <config>"
+
+
+def h5ad_block() -> CommentedMap:
+    """'modules: wasp: h5ad' with its defaults (lib/wasp_h5ad.py)."""
+    h5ad = CommentedMap()
+    for key, value, comment in (
+        ('table', None, "h5ad, before_bam (the bam WASP read), after_bam[, name, aligner, "
+                        "obs:<column>]"),
+        ('out_dir', 'projdir/wasp_h5ad/', "<name>.wasp.h5ad (layers['wasp_counts']), stats/, logs/"),
+        ('aligner', None, "STARsolo, cellranger or cellranger_arc; null: workflow: aligner"),
+        ('counts_layer', 'counts', "raw counts: a layer, raw or X"),
+        ('gene_id_column', None, "var column of the gene IDs; null: gene_ids, gene_id.., else var names"),
+        ('barcode_column', None, "obs column of the barcodes; null: obs names"),
+        ('gene_tag', 'GX', None),
+        ('check_cells', 100, "cells per bam pair checked against the h5ad's counts; 0: none"),
+        ('min_check_r', 0.9, "the check's smallest correlation; 0: report only"),
+    ):
+        h5ad[key] = value
+        if comment:
+            set_eol(h5ad, key, comment)
+    return h5ad
+
+
 def modalities_seq() -> CommentedSeq:
     seq = CommentedSeq(['cDNA'])
     seq.fa.set_flow_style()
@@ -304,6 +328,7 @@ def wasp_block() -> CommentedMap:
     wasp['atac'] = atac_block()
     wasp['wasp_dir'] = 'projdir/wasp_bams/'
     wasp['work_dir'] = 'projdir/wasp_tmp/'
+    wasp['h5ad'] = h5ad_block()
     wasp.yaml_set_comment_before_after_key(
         'samples',
         before="pool, donor (as split), final_donor (after swap correction; names the "
@@ -322,6 +347,7 @@ def wasp_block() -> CommentedMap:
     set_eol(wasp, 'wasp_dir', WASP_DIR_COMMENT)
     wasp.yaml_add_eol_comment(
         'large temporary files, removed per job', 'work_dir')
+    set_eol(wasp, 'h5ad', H5AD_COMMENT)
     return wasp
 
 
@@ -384,6 +410,9 @@ def added_since(cfg) -> dict:
         new['modules.wasp.rna'] = MOVE_TO_RNA
     if isinstance(wasp, dict) and 'wasp_dir' in wasp and 'atac' not in wasp:
         new['modules.wasp.atac'] = atac_block()
+    # The WASP counts of h5ads (target wasp_h5ad)
+    if isinstance(wasp, dict) and 'wasp_dir' in wasp and 'h5ad' not in wasp:
+        new['modules.wasp.h5ad'] = h5ad_block()
     swap, _ = get('modules.demultiplex.swap_correction')
     if isinstance(swap, dict) and 'donor_to' in swap:
         for key in ('status_column', 'versions'):
@@ -476,6 +505,12 @@ def update(cfg) -> dict:
             pos = list(parent).index('rna') + 1 if 'rna' in parent else len(parent)
             parent.insert(pos, 'atac', value)
             set_eol(parent, 'atac', ATAC_COMMENT)
+            continue
+        if path == 'modules.wasp.h5ad':
+            # After 'work_dir' (or at the end)
+            pos = list(parent).index('work_dir') + 1 if 'work_dir' in parent else len(parent)
+            parent.insert(pos, 'h5ad', value)
+            set_eol(parent, 'h5ad', H5AD_COMMENT)
             continue
         if path == 'modules.split_bams.modalities':
             pos = (list(parent).index('min_cells_per_donor')

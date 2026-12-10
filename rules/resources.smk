@@ -281,6 +281,13 @@ RESOURCES = {
         "mem_mb": {"base": 4000, "step": 4000},
         "time_min": 30,
     },
+    # h5ad.smk: bam pairs of an h5ad read at a time (one core each); the h5ad
+    # and its counts as float32 in memory
+    "wasp_correct_h5ad": {
+        "cpus_per_task": 4,
+        "mem_mb": {"base": 32000, "step": 16000, "max": 96000},
+        "time_min": {"base": 360, "step": 360},
+    },
 
     # deeptools.smk
     "multiBamSummary": {

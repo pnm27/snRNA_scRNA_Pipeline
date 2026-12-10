@@ -1,0 +1,31 @@
+# The WASP counts of h5ads (a run of its own): one job per h5ad of the table
+# standalone:
+# setup: mkdir -p geno h && touch geno/snp_index.h5 geno/snp_tab.h5 geno/haps.h5 h/P1.h5ad h/S2.h5ad
+# setup: printf "pool\tdonor\tsample\tbam\nP9\tD9\tG9\tbams/P9/D9.bam\n" > wasp_samples.tsv
+# setup: printf "name\th5ad\tbefore_bam\tafter_bam\tobs:Donor\nP1\th/P1.h5ad\ts/D1.bam\tw/D1.after_wasp.bam\tD1\nP1\th/P1.h5ad\ts/D2.bam\tw/D2.after_wasp.bam\tD2\nS2\th/S2.h5ad\tstar/S2.bam\tw/S2.after_wasp.bam\t\n" > wasp_h5ad.tsv
+# targets: wasp_h5ad
+# expect: wasp_correct_h5ad wasp_h5ad
+# absent: wasp_finish_rna wasp_prepare_rna
+# path: out_h5ad/P1.wasp.h5ad
+# path: out_h5ad/S2.wasp.h5ad
+# path: out_h5ad/stats/P1.removed_umis.tsv.gz
+# resources: wasp_correct_h5ad cpus_per_task=4
+workflow:
+  start: wasp
+  until: wasp
+references:
+  tools:
+    wasp: wasp/0.3.4
+modules:
+  wasp:
+    samples: wasp_samples.tsv
+    genotypes:
+      main:
+        h5_dir: geno/
+    rna:
+      remap:
+        genome: star_idx/
+    h5ad:
+      table: wasp_h5ad.tsv
+      out_dir: out_h5ad/
+      aligner: STARsolo

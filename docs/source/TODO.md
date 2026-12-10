@@ -41,7 +41,7 @@ The WASP stage (`until: wasp` / `start: wasp`, see CHANGELOG) covers sc/snRNA-se
 
 - [ ] ATAC after WASP: rebuild the fragments file (e.g. sinto, MAPQ >= 30 and the cell barcodes) and recount peaks from the WASP-filtered ATAC bams.
 - [ ] ATAC duplicates removed within each cell barcode by WASP's own script (`rmdup_pe_scbarcoded.py` in the lab's WASP copy, `psychad_multiome_wasp.R`) as a `drop_duplicates` choice, for bams without the aligner's duplicate marks.
-- [ ] Count matrices (h5ads) from the WASP-filtered bams, or the UMIs removed by WASP subtracted from the aligner's matrix.
+- [ ] WASP counts of h5ads (`wasp_h5ad`, cDNA done, see CHANGELOG): ATAC (the peaks of the fragments WASP removed), and genes from the GTF for STARsolo GeneFull counts when the bam's `GX` is of `Gene` only. Run it on one STARsolo and one cellranger-arc dataset and look at the check and the stats: only unit tests on small bams and dry runs so far.
 - [ ] Run a few donors of one dataset on Minerva and compare the stats with the lab's earlier runs (e.g. A13 with `genesis_wasp.R`): only dry runs and unit tests have run so far.
 
 ---

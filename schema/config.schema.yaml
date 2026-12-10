@@ -999,6 +999,60 @@ properties:
             type: string
             default: projdir/wasp_tmp/
             description: "Large temporary files of each job (<modality>/<pool>/<donor>/), removed when it ends: a place with space"
+          h5ad:
+            type: object
+            additionalProperties: false
+            default: {}
+            description: "WASP counts of processed h5ads (cDNA; target wasp_h5ad, a run of its own after WASP; rules/wasp/h5ad.smk, lib/wasp_h5ad.py): each h5ad's raw counts minus the UMIs WASP removed, as layers['wasp_counts'], in <out_dir><name>.wasp.h5ad"
+            properties:
+              table:
+                type:
+                - string
+                - 'null'
+                default: null
+                description: "Input table: columns h5ad (processed, with raw counts), before_bam (the bam WASP read: the aligner's bam, or a donor's split bam, of the split WASP read), after_bam (the bam WASP wrote), and optionally name (of the outputs; default: the h5ad's file name), aligner (STARsolo, cellranger or cellranger_arc; one per h5ad) and obs:<column> (the row's cells: those with this obs value, e.g. obs:Donor; none: every cell); tab-separated, or .csv. helper_py_scripts/make_wasp_h5ad_table.py writes it for the usual cases. Needed by the target wasp_h5ad"
+              out_dir:
+                type: string
+                default: projdir/wasp_h5ad/
+                description: "The h5ads (<name>.wasp.h5ad), stats (stats/<name>.wasp_h5ad_stats.tsv, stats/<name>.removed_umis.tsv.gz) and logs (logs/<name>.log)"
+              aligner:
+                type:
+                - string
+                - 'null'
+                enum: [STARsolo, cellranger, cellranger_arc, null]
+                default: null
+                description: "How the bams mark the reads that count (cellranger / cellranger-arc: the xf tag), for h5ads with no aligner in the table; null: workflow: aligner"
+              counts_layer:
+                type: string
+                default: counts
+                description: "Raw counts of the h5ads: a layer, raw (adata.raw; the layer has the genes of raw that are in var) or X"
+              gene_id_column:
+                type:
+                - string
+                - 'null'
+                default: null
+                description: "var column with the bams' gene IDs (gene_tag); null: gene_ids, gene_id, gene_ID or ensembl_id, else the var names"
+              barcode_column:
+                type:
+                - string
+                - 'null'
+                default: null
+                description: "obs column with the cell barcodes; null: the obs names. Matched on the barcode's sequence (a -1 suffix or a pool prefix doesn't matter)"
+              gene_tag:
+                type: string
+                default: GX
+                description: "bam tag of the gene ID. STARsolo's GX may be of one feature type only (e.g. Gene, exons): with GeneFull counts (snRNA-seq) the check's ratio shows the UMIs it misses"
+              check_cells:
+                type: integer
+                minimum: 0
+                default: 100
+                description: "Cells per bam pair whose UMIs, counted from the before bam, are checked against the h5ad's counts; 0: no check"
+              min_check_r:
+                type: number
+                minimum: 0
+                maximum: 1
+                default: 0.9
+                description: "Smallest correlation of the check, else the job stops (no h5ad); 0: report only"
       identify_swaps:
         type: object
         properties:
