@@ -14,10 +14,15 @@ after_bam[, name, aligner, obs:<column>]) of this h5ad:
 2. The UMIs that lost all their reads: a removed read's UMI (cell barcode,
    UMI, gene) is gone only if no read of it is left in the after bam (a
    second pass over the after bam). Reads that count are those the aligner
-   counts: MAPQ 255, primary, a cell of the row, a UMI and one gene
-   ('gene_tag', GX); with cellranger / cellranger-arc also the xf tag (bit 1,
-   confidently mapped to a feature, not bit 2), and only UMIs it counted
-   (a read with bit 8).
+   counts: MAPQ 255, primary, a cell of the row, a UMI and one gene; with
+   cellranger / cellranger-arc also the xf tag (bit 1, confidently mapped to
+   a feature, not bit 2), and only UMIs it counted (a read with bit 8).
+   The gene (--gene_source): the bam's tag ('tag': --gene_tag, GX), or the
+   one gene of the GTF whose span (first to last exon) the read overlaps on
+   its strand ('gtf': --gtf, --gtf_strand), as STARsolo counts GeneFull.
+   STARsolo's GX is of Gene (exons), so the UMIs of intronic reads of
+   GeneFull counts are only subtracted with 'gtf'. Both bams get their genes
+   the same way.
 3. Those UMIs are subtracted from the raw counts ('--counts_layer': a layer,
    raw or X) of the h5ad's cells (floored at 0). The original counts stay
    as they are.
@@ -35,17 +40,19 @@ gene, UMIs; every gene of the counts, --removed).
 Check (--check_cells per row, at random): the UMIs of those cells counted
 from the before bam, against the h5ad's raw counts. A correlation under
 --min_check_r stops the job (e.g. counts that aren't raw, other genes,
-STARsolo's GX tag (Gene) for GeneFull counts); the ratio of the totals is
-reported.
+GX of Gene for GeneFull counts: --gene_source gtf); the ratio of the totals
+is reported.
 
   python3 helper_py_scripts/wasp_correct_h5ad.py --table wasp_h5ad.tsv \\
       --h5ad P1_processed.h5ad --aligner STARsolo -o P1.wasp.h5ad \\
+      --gene_source gtf --gtf genes.gtf \\
       --stats P1.wasp_h5ad_stats.tsv --removed P1.removed_umis.tsv.gz --threads 4
 
 Needs pysam, anndata, numpy, scipy (envs/pysam.yaml).
 """
 
 import argparse
+import bisect
 import csv
 import gzip
 import os
@@ -66,6 +73,9 @@ SKIP_FLAGS = 0x4 | 0x100 | 0x800
 # A cell with at least this many reads in the before bam and none in the
 # after bam stops the job (WASP wasn't run on it)
 MIN_UNSEEN_READS = 10
+GENE_SOURCES = ('tag', 'gtf')
+GTF_STRANDS = ('forward', 'reverse', 'unstranded')
+GTF_GENE_ID = re.compile(r'gene_id "([^"]+)"')
 
 
 def log(message: str):
@@ -93,13 +103,98 @@ def gene_index(ids) -> dict:
     return index
 
 
+def read_gene_spans(path: str) -> dict:
+    """{contig: (starts, ends, running max of ends, strands, gene ids)} of a
+    GTF, sorted by start: each gene from its first to its last exon (0-based,
+    end exclusive), as STAR builds its GeneFull loci; a GTF without exon
+    lines: its gene lines."""
+    spans = {'exon': {}, 'gene': {}}
+    opener = gzip.open if path.endswith('.gz') else open
+    with opener(path, 'rt') as f:
+        for line in f:
+            if line.startswith('#'):
+                continue
+            p = line.rstrip('\n').split('\t')
+            if len(p) < 9 or p[2] not in spans:
+                continue
+            m = GTF_GENE_ID.search(p[8])
+            if not m:
+                continue
+            key = (p[0], m.group(1))
+            start, end = int(p[3]) - 1, int(p[4])
+            got = spans[p[2]].get(key)
+            if got is None:
+                spans[p[2]][key] = [start, end, p[6]]
+            else:
+                got[0], got[1] = min(got[0], start), max(got[1], end)
+    genes = spans['exon'] or spans['gene']
+    if not genes:
+        raise ValueError(f"{path}: no exon or gene lines with a gene_id")
+    by_contig: dict = {}
+    for (contig, gene), (start, end, strand) in genes.items():
+        by_contig.setdefault(contig, []).append((start, end, strand, gene))
+    out = {}
+    for contig, rows in by_contig.items():
+        rows.sort()
+        emax, m = [], -1
+        for r in rows:
+            m = max(m, r[1])
+            emax.append(m)
+        out[contig] = ([r[0] for r in rows], [r[1] for r in rows], emax,
+                       [r[2] for r in rows], [r[3] for r in rows])
+    return out
+
+
+class GeneSpans:
+    """The one gene whose span a read overlaps (any base from its first to
+    its last aligned base) on the read's strand ('forward'; 'reverse': the
+    other one; 'unstranded': either), as STARsolo assigns GeneFull."""
+
+    def __init__(self, spans: dict, strand: str, contigs):
+        self.spans = spans
+        self.strand = strand
+        # the bam's contig names -> the GTF's ('chr1' <-> '1')
+        self.contig = {}
+        for c in contigs:
+            for alt in (c, f"chr{c}", c[3:] if c.startswith('chr') else None,
+                        'chrM' if c == 'MT' else None, 'MT' if c == 'chrM' else None):
+                if alt and alt in spans:
+                    self.contig[c] = alt
+                    break
+        if not self.contig:
+            raise ValueError(f"none of the bam's contigs ({', '.join(list(contigs)[:3])}, ...) "
+                             f"are in the GTF ({', '.join(list(spans)[:3])}, ...)")
+
+    def gene(self, read):
+        contig = self.contig.get(read.reference_name)
+        if contig is None:
+            return None
+        starts, ends, emax, strands, ids = self.spans[contig]
+        rs, re_ = read.reference_start, read.reference_end
+        if self.strand == 'unstranded':
+            want = None
+        else:
+            want = '-' if read.is_reverse == (self.strand == 'forward') else '+'
+        found = None
+        i = bisect.bisect_left(starts, re_) - 1
+        while i >= 0 and emax[i] > rs:
+            if ends[i] > rs and (want is None or strands[i] == want):
+                if found is not None and found != ids[i]:
+                    return None
+                found = ids[i]
+            i -= 1
+        return found
+
+
 class ReadKey:
     """(cell, gene, UMI, counted) of the reads that count, as the aligner
     counts them."""
 
-    def __init__(self, aligner: str, gene_tag: str, cells: dict, genes: dict):
+    def __init__(self, aligner: str, gene_tag: str, cells: dict, genes: dict,
+                 spans: GeneSpans = None):
         self.tenx = aligner in ('cellranger', 'cellranger_arc')
         self.gene_tag = gene_tag
+        self.spans = spans          # genes from the GTF, or None: gene_tag
         self.cells = cells          # barcode core -> obs index
         self.genes = genes          # gene id -> column
         self.cb_cell: dict = {}     # CB tag -> obs index or None
@@ -114,7 +209,17 @@ class ReadKey:
             self.cb_cell[cb] = self.cells.get(barcode_core(cb))
         return self.cb_cell[cb]
 
-    def key(self, read, need=None):
+    def gene_id(self, read):
+        if self.spans is not None:
+            return self.spans.gene(read)
+        try:
+            gx = read.get_tag(self.gene_tag)
+        except KeyError:
+            return None
+        return None if not gx or gx == '-' or ';' in gx else gx
+
+    def key(self, read, need=None, want=None):
+        """need: only these cells; want: only these (cell, UMI)."""
         if read.flag & SKIP_FLAGS or read.mapping_quality != 255:
             return None
         cell = self.cell(read)
@@ -122,10 +227,9 @@ class ReadKey:
             return None
         try:
             umi = read.get_tag('UB')
-            gx = read.get_tag(self.gene_tag)
         except KeyError:
             return None
-        if not umi or umi == '-' or not gx or gx == '-' or ';' in gx:
+        if not umi or umi == '-' or (want is not None and (cell, umi) not in want):
             return None
         counted = True
         if self.tenx:
@@ -136,6 +240,9 @@ class ReadKey:
             if not xf & 1 or xf & 2:
                 return None
             counted = bool(xf & 8)
+        gx = self.gene_id(read)
+        if gx is None:
+            return None
         gene = self.genes.get(gx)
         if gene is None:
             gene = self.genes.get(GENE_VERSION.sub('', gx))
@@ -175,7 +282,6 @@ def removed_umis(task: dict) -> dict:
     """One row of the table: the UMIs WASP removed (and the check's counts)."""
     import pysam
     before, after = task['before_bam'], task['after_bam']
-    keys = ReadKey(task['aligner'], task['gene_tag'], task['cells'], task['genes'])
     check = task['check']
     stats = Counter()
     kept_reads, gone_reads = Counter(), Counter()  # per cell of the row
@@ -183,6 +289,10 @@ def removed_umis(task: dict) -> dict:
     check_umis = set()   # (cell, gene, umi) of the check's cells, before bam
     t0 = time.time()
     with pysam.AlignmentFile(before, 'rb') as b, pysam.AlignmentFile(after, 'rb') as a:
+        spans = None
+        if task['spans'] is not None:
+            spans = GeneSpans(task['spans'], task['gtf_strand'], b.references)
+        keys = ReadKey(task['aligner'], task['gene_tag'], task['cells'], task['genes'], spans)
         ref_tid = {name: i for i, name in enumerate(b.references)}
         tid_map = [ref_tid.get(name) for name in a.references]
         gb = _groups(b, None, f"before bam {before}")
@@ -253,12 +363,13 @@ def removed_umis(task: dict) -> dict:
     stats['candidate_umis'] = len(lost)
     if lost:
         need = {c for c, _, _ in lost}
+        want = {(c, u) for c, _, u in lost}
         kept = set()
         with pysam.AlignmentFile(after, 'rb') as a:
             for r in a:
                 if r.reference_id < 0:
                     break
-                got = keys.key(r, need=need)
+                got = keys.key(r, need=need, want=want)
                 if got is not None and got[:3] in lost:
                     kept.add(got[:3])
         stats['surviving_umis'] = len(kept)
@@ -348,8 +459,15 @@ def main():
                     "default: gene_ids, gene_id, gene_ID or ensembl_id, else the var names")
     ap.add_argument('--barcode_column', help="obs column with the cell barcodes; default: "
                                              "obs names (matched on the barcode's sequence)")
+    ap.add_argument('--gene_source', choices=GENE_SOURCES, default='tag',
+                    help="the reads' genes: the bam's --gene_tag, or the GTF's gene spans "
+                         "(--gtf; STARsolo GeneFull counts) (default %(default)s)")
     ap.add_argument('--gene_tag', default=DEFAULTS['gene_tag'],
-                    help="bam tag of the gene ID (default %(default)s)")
+                    help="bam tag of the gene ID, --gene_source tag (default %(default)s)")
+    ap.add_argument('--gtf', help="--gene_source gtf: the GTF of the alignment (plain or .gz)")
+    ap.add_argument('--gtf_strand', choices=GTF_STRANDS, default=DEFAULTS['gtf_strand'],
+                    help="--gene_source gtf: the read's strand against the gene's, as "
+                         "STARsolo's --soloStrand (default %(default)s)")
     ap.add_argument('--check_cells', type=int, default=DEFAULTS['check_cells'],
                     help="cells per row for the check; 0: none (default %(default)s)")
     ap.add_argument('--min_check_r', type=float, default=DEFAULTS['min_check_r'],
@@ -385,6 +503,18 @@ def main():
     if not aligner:
         sys.exit(f"No aligner for {entry['h5ad']}: give --aligner, or an aligner column")
     rows = entry['rows']
+    spans = None
+    if args.gene_source == 'gtf':
+        if not args.gtf:
+            sys.exit("--gene_source gtf needs --gtf")
+        if not os.path.exists(args.gtf):
+            sys.exit(f"--gtf {args.gtf}: no such file")
+        try:
+            spans = read_gene_spans(args.gtf)
+        except ValueError as e:
+            sys.exit(str(e))
+        log(f"{args.gtf}: {sum(len(s[0]) for s in spans.values()):,} genes, "
+            f"{len(spans)} contigs")
     missing = [f"line {r['line']}: {r[k]}" for r in rows for k in ('before_bam', 'after_bam')
                if not os.path.exists(r[k])]
     if missing:
@@ -435,7 +565,8 @@ def main():
         check = set(rng.sample(sorted(cells.values()), min(args.check_cells, len(cells))))
         tasks.append({'row': i, 'line': row['line'], 'before_bam': row['before_bam'],
                       'after_bam': row['after_bam'], 'aligner': aligner,
-                      'gene_tag': args.gene_tag, 'cells': cells, 'genes': genes,
+                      'gene_tag': args.gene_tag, 'spans': spans,
+                      'gtf_strand': args.gtf_strand, 'cells': cells, 'genes': genes,
                       'check': check, 'n_cells': len(cells)})
     if not tasks:
         sys.exit(f"No cells of {entry['h5ad']} in any row of {args.table}")
@@ -500,13 +631,15 @@ def main():
             elif args.min_check_r and not r >= args.min_check_r:
                 failed.append(f"line {task['line']}: the check's correlation is {r:.3f} "
                               f"(< {args.min_check_r}; bam/h5ad UMIs {s['check_ratio']}): "
-                              "are the counts raw, and of the bam's genes (gene_tag)?")
+                              "are the counts raw, and the reads' genes those of the "
+                              "counts (gene_source, gtf, gtf_strand)?")
             log(f"line {task['line']}: check of {len(ck)} cells: r {r:.3f}, bam/h5ad UMIs "
                 f"{s['check_ratio']}")
             if s['check_bam_umis'] and not 0.8 <= s['check_ratio'] <= 1.2:
                 log(f"WARNING: line {task['line']}: the bam has {s['check_ratio']} times the "
-                    "h5ad's UMIs for the check's cells: UMIs of other reads (e.g. STARsolo "
-                    "GeneFull counts and GX of Gene) aren't subtracted")
+                    "h5ad's UMIs for the check's cells: the reads' genes aren't quite those "
+                    "of the counts (e.g. STARsolo GeneFull counts with --gene_source tag: "
+                    "the UMIs of intronic reads aren't subtracted)")
         stats_rows.append(s)
     stats = pd.DataFrame([{c: s.get(c, '') for c in STAT_COLUMNS} for s in stats_rows])
     if args.stats:
@@ -533,7 +666,10 @@ def main():
     adata.obs['wasp_corrected'] = owner >= 0
     adata.uns['wasp_correction'] = {
         'table': os.path.abspath(args.table), 'aligner': aligner,
-        'counts_layer': args.counts_layer, 'gene_tag': args.gene_tag,
+        'counts_layer': args.counts_layer, 'gene_source': args.gene_source,
+        'gene_tag': args.gene_tag if args.gene_source == 'tag' else '',
+        'gtf': os.path.abspath(args.gtf) if spans is not None else '',
+        'gtf_strand': args.gtf_strand if spans is not None else '',
         'stats': stats.astype(str),
     }
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)

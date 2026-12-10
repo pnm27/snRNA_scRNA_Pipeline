@@ -1038,10 +1038,26 @@ properties:
                 - 'null'
                 default: null
                 description: "obs column with the cell barcodes; null: the obs names. Matched on the barcode's sequence (a -1 suffix or a pool prefix doesn't matter)"
+              gene_source:
+                type: string
+                enum: [auto, tag, gtf]
+                default: auto
+                description: "Where the reads' genes come from, the same way for the before and the after bam. tag: the bam's gene_tag. gtf: the one gene of the GTF whose span (first to last exon) the read overlaps on its strand (gtf_strand), as STARsolo counts GeneFull; STARsolo's GX is of Gene (exons), so the UMIs of intronic reads are subtracted only with gtf. auto: gtf for STARsolo when 'modules: STARsolo: count_matrix' is GeneFull, else tag (cellranger's GX has intronic reads too with include-introns)"
               gene_tag:
                 type: string
                 default: GX
-                description: "bam tag of the gene ID. STARsolo's GX may be of one feature type only (e.g. Gene, exons): with GeneFull counts (snRNA-seq) the check's ratio shows the UMIs it misses"
+                description: "gene_source tag: bam tag of the gene ID"
+              gtf:
+                type:
+                - string
+                - 'null'
+                default: null
+                description: "gene_source gtf: the GTF the bams were aligned with (plain or .gz); null: STARsolo's genome_pick gtf, or genes/genes.gtf(.gz) of the cellranger / cellranger-arc reference"
+              gtf_strand:
+                type: string
+                enum: [forward, reverse, unstranded]
+                default: forward
+                description: "gene_source gtf: the read's strand against the gene's, as STARsolo's --soloStrand (Forward for 10x 3' and multiome GEX; Reverse for 5' with the cDNA read alone)"
               check_cells:
                 type: integer
                 minimum: 0

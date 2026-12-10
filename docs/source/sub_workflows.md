@@ -643,7 +643,15 @@ For each bam pair of an h5ad:
 2. A removed read's UMI (cell barcode, UMI, gene) is lost only if no read of it is left in the after bam (a second pass over the after bam).
 3. The lost UMIs are subtracted from the h5ad's raw counts, floored at 0.
 
-Reads that count are those the aligner counts: primary, MAPQ 255, a cell of the row, a UMI (`UB`) and one gene (`GX`). With cellranger / cellranger-arc, also the `xf` tag: confidently mapped to a feature (bit 1, not bit 2), and only UMIs it counted (a read with bit 8).
+Reads that count are those the aligner counts: primary, MAPQ 255, a cell of the row, a UMI (`UB`) and one gene. With cellranger / cellranger-arc, also the `xf` tag: confidently mapped to a feature (bit 1, not bit 2), and only UMIs it counted (a read with bit 8).
+
+The read's gene (`gene_source`) is found the same way in both bams:
+
+- **`tag`:** the bam's `gene_tag` (`GX`). cellranger and cellranger-arc give intronic reads a `GX` too (with introns included, their default), so this fits their counts.
+- **`gtf`:** the one gene of the GTF whose span (its first to its last exon) the read overlaps, on the read's strand (`gtf_strand`), as STARsolo counts `GeneFull`. A read in two genes counts for neither. STARsolo's `GX` is of `Gene` (exons only), so with `GeneFull` counts (snRNA-seq) the UMIs of intronic reads are subtracted only this way. The bams aren't changed.
+- **`auto`** (default): `gtf` for STARsolo when `modules: STARsolo: count_matrix` is `GeneFull`, else `tag`.
+
+The GTF is `gtf`, else the aligner's: STARsolo's `genome_pick` gtf, or `genes/genes.gtf(.gz)` of the cellranger / cellranger-arc reference. It has to be the GTF the bams were aligned with: the check shows a mismatch.
 
 A run of its own, after WASP, with any config that has the input table (with `start: wasp`, the WASP run's config plus `modules: wasp: h5ad`):
 
@@ -657,7 +665,10 @@ modules:
       counts_layer: counts       # raw counts: a layer, raw (adata.raw) or X
       gene_id_column: null       # var column of the Ensembl IDs; null: gene_ids, gene_id, gene_ID, ensembl_id, else var names
       barcode_column: null       # obs column of the barcodes; null: obs names
-      gene_tag: GX
+      gene_source: auto          # the reads' genes: tag, gtf, or auto (gtf for STARsolo GeneFull counts, else tag)
+      gene_tag: GX               # gene_source tag
+      gtf: null                  # gene_source gtf; null: the aligner's (STARsolo genome_pick gtf, cellranger genes/genes.gtf.gz)
+      gtf_strand: forward        # gene_source gtf: as --soloStrand (forward, reverse, unstranded)
       check_cells: 100           # cells per bam pair checked against the h5ad's counts; 0: none
       min_check_r: 0.9           # the check's smallest correlation; 0: report only
 ```
@@ -718,8 +729,9 @@ P1    proc/P1_final.h5ad   projdir/STARsolo_split_filt_bams/final/Sample_P1-cDNA
 - **Each row's cells must be the cells of its before bam.** For a split bam, these are the cells the demultiplexing gave to that donor. Select them with a donor column that holds exactly those cells (if the swap correction only renamed donors, the original or the corrected column both work, with the matching values). Cells in no row (doublets, unassigned, donors with no WASP bam) keep their counts, with `wasp_corrected` False. Two rows can't share a cell.
 - **Barcodes** are matched on their sequence (the longest run of A, C, G, T, N), so a `-1` suffix (cellranger-arc's `CB` has it, STARsolo's doesn't) or a pool prefix in the obs names doesn't matter. A row must hold one library: the same sequence twice among its cells stops the job. Give an h5ad of several pools an `obs:` column of the pool. When the obs names aren't barcodes, `barcode_column` names the obs column that has them.
 - **Raw counts only.** `counts_layer` is the layer of the raw (unnormalized) counts, `raw` for `adata.raw`, or `X`. Values that aren't whole numbers give a warning. With `raw`, `wasp_counts` has the genes of `var` (a layer has the h5ad's shape), and `removed_umis.tsv.gz` has every gene of `raw`, so it can be applied to the full matrix. Counts already corrected for ambient RNA (e.g. CellBender) get an approximate correction: some of the removed UMIs were taken out already.
-- **Genes** are matched on the bam's `GX` (Ensembl IDs) against `gene_id_column`, also without a version suffix (`ENSG….5`). With the gene symbols as var names and no ID column, nothing matches and the check stops the job. cellranger-arc's h5ads also have the Peaks features: only the Gene Expression ones can match.
-- **STARsolo GeneFull counts (snRNA-seq).** `GX` may be of one feature type only, e.g. `Gene` (exons), so intronic reads would have no gene and their UMIs wouldn't be subtracted. The check then shows fewer UMIs in the bam than in the h5ad (`check_ratio` well under 1). Look at it before using the counts.
+- **Genes** are matched on the bam's `GX` or the GTF's `gene_id` (Ensembl IDs) against `gene_id_column`, also without a version suffix (`ENSG….5`). With the gene symbols as var names and no ID column, nothing matches and the check stops the job. cellranger-arc's h5ads also have the Peaks features: only the Gene Expression ones can match.
+- **STARsolo GeneFull counts (snRNA-seq).** STARsolo's `GX` is of `Gene` (exons), so intronic reads have no gene there. `gene_source: auto` takes the genes from the GTF when `count_matrix` is `GeneFull`. If the h5ad's counts aren't the config's `count_matrix` (e.g. GeneFull counts and `count_matrix: Gene`), set `gene_source` yourself. With `tag` and GeneFull counts the check shows fewer UMIs in the bam than in the h5ad (`check_ratio` well under 1), and the UMIs of intronic reads aren't subtracted.
+- **The GTF** (`gene_source: gtf`) has to be the one the bams were aligned with: other gene versions or spans give other genes and a lower check. Its contigs may be named with or without `chr`. `gtf_strand` is STARsolo's `--soloStrand`: `forward` for 10x 3' and multiome GEX, `reverse` for 5' with the cDNA read alone. Genes with overlapping spans on the same strand take neither gene's reads, as in STARsolo (`GeneFull`; not `GeneFull_Ex50pAS` or `GeneFull_ExonOverIntron`, which prefer exons).
 - **The check.** For `check_cells` random cells of each bam pair, the UMIs counted from the before bam are compared with the h5ad's raw counts: correlation `check_r` and the ratio of the totals `check_ratio`, in the stats. A correlation under `min_check_r` stops the job with no h5ad written: the stats file is still written, for a look. A ratio far from 1 means the counts aren't of the same reads (other genes, features or filters); STARsolo's multimapper or EM counts aren't in the bam's MAPQ 255 reads either.
 - **What's declared.** The table and the h5ads are the job's inputs (ancient: a newer h5ad doesn't rerun it). The bams aren't, since the WASP bams would tie the job to the WASP rules of the run's samples table. The script checks they're there. After WASP remakes a bam, rerun with `--forcerun wasp_correct_h5ad`.
 - **Time and memory.** Each bam pair is read about three times (before and after side by side, then the after bam again), roughly 10 to 30 minutes for a donor bam. The h5ad and its counts are in memory (as float32).

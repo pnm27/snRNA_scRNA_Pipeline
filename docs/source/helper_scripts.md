@@ -563,13 +563,15 @@ Run by rule `wasp_correct_h5ad` (target `wasp_h5ad`), one h5ad of the input tabl
 - keeps the UMIs with no read left in the after bam,
 - subtracts them from the raw counts (`--counts_layer`).
 
+The reads' genes come from the bams' `--gene_tag` (`--gene_source tag`), or from the GTF's gene spans on the read's strand (`--gene_source gtf --gtf <gtf> [--gtf_strand forward]`), as STARsolo counts GeneFull: STARsolo's `GX` is of Gene (exons only).
+
 It writes the h5ad with `layers['wasp_counts']`, `obs['wasp_removed_umis']`, `obs['wasp_corrected']` and `uns['wasp_correction']`, plus the stats (`--stats`) and the removed UMIs (`--removed`).
 
 It stops when the before bam isn't the one WASP read, or when the check of `--check_cells` cells per pair (before-bam UMIs against the h5ad's counts) correlates under `--min_check_r`. `--threads` sets how many bam pairs are read at a time. It needs pysam and anndata (`envs/pysam.yaml`). See [WASP counts of processed h5ads](sub_workflows.md#wasp-counts-of-processed-h5ads).
 
 ```bash
 python3 helper_py_scripts/wasp_correct_h5ad.py --table wasp_h5ad.tsv --h5ad processed/P1_final.h5ad \
-    --aligner STARsolo --counts_layer counts -o wasp_h5ad/P1.wasp.h5ad \
+    --aligner STARsolo --counts_layer counts --gene_source gtf --gtf genes.gtf -o wasp_h5ad/P1.wasp.h5ad \
     --stats wasp_h5ad/stats/P1.wasp_h5ad_stats.tsv --removed wasp_h5ad/stats/P1.removed_umis.tsv.gz --threads 4
 ```
 

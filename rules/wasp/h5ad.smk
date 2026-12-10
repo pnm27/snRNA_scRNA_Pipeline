@@ -19,6 +19,7 @@
 from lib.wasp_h5ad import (
     h5ad_config, entry as wasp_h5ad_entry, targets as wasp_h5ad_targets,
     out_paths as wasp_h5ad_paths, log_path as wasp_h5ad_log, default_aligner,
+    gene_source as wasp_h5ad_gene_source, gtf as wasp_h5ad_gtf,
 )
 
 WASP_H5AD = h5ad_config(config)
@@ -26,6 +27,10 @@ WASP_H5AD = h5ad_config(config)
 
 def _opt(flag, value):
     return f"{flag} {value}" if value not in (None, '') else ""
+
+
+def _gtf_args(gtf):
+    return f"--gtf {gtf} --gtf_strand {WASP_H5AD['gtf_strand']}" if gtf else ""
 
 
 # Every h5ad of the input table
@@ -38,6 +43,8 @@ rule wasp_correct_h5ad:
     input:
         table = lambda wc: WASP_H5AD['table'],
         h5ad = lambda wc: ancient(wasp_h5ad_entry(config, wc.name)['h5ad']),
+        # genes from the GTF ('gene_source': gtf; auto: STARsolo GeneFull counts)
+        gtf = lambda wc: [ancient(g) for g in [wasp_h5ad_gtf(config, wc.name)] if g],
 
     output:
         **wasp_h5ad_paths(config)
@@ -53,7 +60,9 @@ rule wasp_correct_h5ad:
         counts_layer = WASP_H5AD['counts_layer'],
         gene_id = _opt('--gene_id_column', WASP_H5AD['gene_id_column']),
         barcode = _opt('--barcode_column', WASP_H5AD['barcode_column']),
+        gene_source = lambda wc: wasp_h5ad_gene_source(config, wc.name),
         gene_tag = WASP_H5AD['gene_tag'],
+        gtf = lambda wc: _gtf_args(wasp_h5ad_gtf(config, wc.name)),
         check_cells = WASP_H5AD['check_cells'],
         min_check_r = WASP_H5AD['min_check_r'],
         # bam pairs read at a time
@@ -68,7 +77,8 @@ rule wasp_correct_h5ad:
         r"""
         python3 helper_py_scripts/wasp_correct_h5ad.py --table {input.table} \
             --h5ad {input.h5ad} {params.aligner} --counts_layer {params.counts_layer} \
-            {params.gene_id} {params.barcode} --gene_tag {params.gene_tag} \
+            {params.gene_id} {params.barcode} --gene_source {params.gene_source} \
+            --gene_tag {params.gene_tag} {params.gtf} \
             --check_cells {params.check_cells} --min_check_r {params.min_check_r} \
             --threads {params.threads} -o {output.h5ad} --stats {output.stats} \
             --removed {output.removed} 2> {log}

@@ -302,7 +302,13 @@ def h5ad_block() -> CommentedMap:
         ('counts_layer', 'counts', "raw counts: a layer, raw or X"),
         ('gene_id_column', None, "var column of the gene IDs; null: gene_ids, gene_id.., else var names"),
         ('barcode_column', None, "obs column of the barcodes; null: obs names"),
-        ('gene_tag', 'GX', None),
+        ('gene_source', 'auto', "the reads' genes: tag, gtf or auto (gtf for STARsolo with "
+                                "count_matrix GeneFull, else tag)"),
+        ('gene_tag', 'GX', "gene_source tag: STARsolo's GX is of Gene (exons only)"),
+        ('gtf', None, "gene_source gtf; null: the aligner's (STARsolo genome_pick gtf, "
+                      "cellranger genes/genes.gtf.gz)"),
+        ('gtf_strand', 'forward', "gene_source gtf: read strand to gene strand, as "
+                                  "--soloStrand (forward, reverse, unstranded)"),
         ('check_cells', 100, "cells per bam pair checked against the h5ad's counts; 0: none"),
         ('min_check_r', 0.9, "the check's smallest correlation; 0: report only"),
     ):

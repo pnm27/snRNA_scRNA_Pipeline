@@ -32,6 +32,7 @@ import os
 import re
 
 ALIGNERS = ('STARsolo', 'cellranger', 'cellranger_arc')
+GENE_SOURCES = ('auto', 'tag', 'gtf')
 REQUIRED = ('h5ad', 'before_bam', 'after_bam')
 OPTIONAL = ('name', 'aligner')
 OBS_PREFIX = 'obs:'
@@ -45,7 +46,10 @@ DEFAULTS = {
     'counts_layer': 'counts',
     'gene_id_column': None,
     'barcode_column': None,
+    'gene_source': 'auto',
     'gene_tag': 'GX',
+    'gtf': None,
+    'gtf_strand': 'forward',
     'check_cells': 100,
     'min_check_r': 0.9,
 }
@@ -180,3 +184,50 @@ def entry(config, name: str) -> dict:
 def default_aligner(config) -> str:
     """'modules: wasp: h5ad: aligner', else the run's aligner."""
     return h5ad_config(config)['aligner'] or (config.get('workflow') or {}).get('aligner') or ''
+
+
+def h5ad_aligner(config, name: str) -> str:
+    """The aligner of one h5ad: its table's aligner column, else the default."""
+    return entry(config, name)['aligner'] or default_aligner(config)
+
+
+def gene_source(config, name: str) -> str:
+    """'tag' or 'gtf' for one h5ad. 'auto': 'gtf' for STARsolo when
+    'modules: STARsolo: count_matrix' is GeneFull (GX is of Gene: exons
+    only), else 'tag' (cellranger's GX has intronic reads too, with
+    include-introns)."""
+    source = h5ad_config(config)['gene_source']
+    if source not in GENE_SOURCES:
+        raise ValueError(f"'modules: wasp: h5ad: gene_source' is {source}: one of "
+                         f"{', '.join(GENE_SOURCES)}")
+    if source != 'auto':
+        return source
+    if h5ad_aligner(config, name).lower() != 'starsolo':
+        return 'tag'
+    star = (config.get('modules') or {}).get('STARsolo') or {}
+    return 'gtf' if str(star.get('count_matrix') or '').startswith('GeneFull') else 'tag'
+
+
+def gtf(config, name: str) -> str:
+    """The GTF of one h5ad's genes ('gtf' gene source), else ''.
+    'modules: wasp: h5ad: gtf', else the aligner's: STARsolo's genome_pick
+    gtf, or genes/genes.gtf(.gz) of the cellranger / cellranger-arc
+    reference."""
+    if gene_source(config, name) != 'gtf':
+        return ''
+    path = h5ad_config(config)['gtf']
+    if path:
+        return path
+    aligner = h5ad_aligner(config, name).lower()
+    mods = config.get('modules') or {}
+    if aligner == 'starsolo':
+        path = ((mods.get('STARsolo') or {}).get('genome_pick') or {}).get('gtf')
+    elif aligner in ('cellranger', 'cellranger_arc'):
+        genome = (((mods.get(aligner) or {}).get('ref') or {}).get('genome') or '').rstrip('/')
+        if genome:
+            plain = f"{genome}/genes/genes.gtf"
+            path = plain if os.path.exists(plain) else plain + '.gz'
+    if not path:
+        raise ValueError(f"No GTF for the genes of {name} ('gene_source: gtf'): give "
+                         "'modules: wasp: h5ad: gtf'")
+    return path

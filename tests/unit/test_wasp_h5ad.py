@@ -329,3 +329,82 @@ def test_other_cells_of_a_wider_bam_are_ignored(tmp_path):
     assert r.returncode == 0, r.stderr
     np.testing.assert_array_equal(anndata.read_h5ad(out).layers["wasp_counts"].toarray(),
                                   [[1, 1, 0], [0, 0, 1]])
+
+
+# ── genes from the GTF (gene_source gtf) ─────────────────────────────────────
+
+GTF = tsv(
+    # ENSG01 (+): exons 51-60 and 401-500, so its span has an intron
+    ("1", "x", "exon", "51", "60", ".", "+", ".", 'gene_id "ENSG01.2"; transcript_id "T1";'),
+    ("1", "x", "exon", "401", "500", ".", "+", ".", 'gene_id "ENSG01.2"; transcript_id "T1";'),
+    # ENSG02 (-) overlaps ENSG01's intron on the other strand
+    ("1", "x", "exon", "291", "350", ".", "-", ".", 'gene_id "ENSG02.1"; transcript_id "T2";'),
+    ("2", "x", "exon", "41", "200", ".", "+", ".", 'gene_id "ENSG03.5"; transcript_id "T3";'),
+)
+
+
+def gtf_bams(tmp_path):
+    """No read has a GX (intronic, as STARsolo's Gene leaves them). Cell A:
+    u1 in ENSG01's intron (removed), u2 too (kept), u3 where ENSG01 (+) and
+    ENSG02 (-) overlap (removed); cell B: u4 in ENSG03, one read removed and
+    one kept."""
+    a, b = "AAAACCCCGGGG", "TTTTGGGGCCCC"
+    kept = [read("r2", 0, 210, a, "u2", "-"), read("r5", 1, 60, b, "u4", "-")]
+    gone = [read("r1", 0, 200, a, "u1", "-"), read("r3", 0, 300, a, "u3", "-"),
+            read("r4", 1, 50, b, "u4", "-")]
+    return make_bam(tmp_path / "b.bam", kept + gone), make_bam(tmp_path / "a.bam", kept)
+
+
+@pytest.mark.parametrize("extra, expected", [
+    # the read's strand: u3 is ENSG01's
+    ((), [[1, 0, 0], [0, 0, 1]]),
+    # either strand: u3 is in two genes, so it isn't counted
+    (("--gtf_strand", "unstranded"), [[2, 0, 0], [0, 0, 1]]),
+])
+def test_genes_from_the_gtf(tmp_path, extra, expected):
+    anndata = pytest.importorskip("anndata")
+    import numpy as np
+    before, after = gtf_bams(tmp_path)
+    gtf = write(tmp_path / "genes.gtf", GTF)  # contigs 1, 2; the bams' chr1, chr2
+    h5ad = make_h5ad(tmp_path / "x.h5ad", ["AAAACCCCGGGG", "TTTTGGGGCCCC"], [[3, 0, 0], [0, 0, 1]])
+    rows = [("h5ad", "before_bam", "after_bam"), (h5ad, before, after)]
+    r, out = run_correct(tmp_path, rows, "--aligner", "STARsolo", "--gene_source", "gtf",
+                         "--gtf", gtf, *extra)
+    assert r.returncode == 0, r.stderr
+    ad = anndata.read_h5ad(out)
+    np.testing.assert_array_equal(ad.layers["wasp_counts"].toarray(), expected)
+    assert ad.uns["wasp_correction"]["gene_source"] == "gtf"
+    # the bam's GX (none here): nothing to subtract
+    r, out = run_correct(tmp_path, rows, "--aligner", "STARsolo", "--check_cells", "0")
+    assert r.returncode == 0, r.stderr
+    np.testing.assert_array_equal(anndata.read_h5ad(out).layers["wasp_counts"].toarray(),
+                                  [[3, 0, 0], [0, 0, 1]])
+
+
+def test_gene_source_gtf_needs_a_gtf(tmp_path):
+    before, after = gtf_bams(tmp_path)
+    h5ad = make_h5ad(tmp_path / "x.h5ad", ["AAAACCCCGGGG"], [[3, 0, 0]])
+    r, _ = run_correct(tmp_path, [("h5ad", "before_bam", "after_bam"), (h5ad, before, after)],
+                       "--aligner", "STARsolo", "--gene_source", "gtf")
+    assert r.returncode != 0 and "needs --gtf" in r.stderr
+
+
+def test_gene_source_auto_and_default_gtf(tmp_path):
+    from lib.wasp_h5ad import gene_source, gtf
+    t = write(tmp_path / "t.tsv", tsv(("h5ad", "before_bam", "after_bam", "name", "aligner"),
+                                      ("x.h5ad", "b", "a", "X", ""),
+                                      ("y.h5ad", "b2", "a2", "Y", "cellranger_arc")))
+    cfg = {'workflow': {'aligner': 'STARsolo'},
+           'modules': {'STARsolo': {'count_matrix': 'GeneFull',
+                                    'genome_pick': {'gtf': 'ref/genes.gtf'}},
+                       'cellranger_arc': {'ref': {'genome': 'ref/arc'}},
+                       'wasp': {'h5ad': {'table': t}}}}
+    assert gene_source(cfg, 'X') == 'gtf' and gtf(cfg, 'X') == 'ref/genes.gtf'
+    # cellranger's GX has the intronic reads
+    assert gene_source(cfg, 'Y') == 'tag' and gtf(cfg, 'Y') == ''
+    cfg['modules']['STARsolo']['count_matrix'] = 'Gene'
+    assert gene_source(cfg, 'X') == 'tag'
+    cfg['modules']['wasp']['h5ad'].update(gene_source='gtf', gtf='my.gtf')
+    assert gtf(cfg, 'X') == 'my.gtf' and gtf(cfg, 'Y') == 'my.gtf'
+    cfg['modules']['wasp']['h5ad']['gtf'] = None
+    assert gtf(cfg, 'Y') == 'ref/arc/genes/genes.gtf.gz'
