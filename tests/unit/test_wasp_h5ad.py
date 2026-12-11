@@ -147,13 +147,15 @@ def read(name, chrom, pos, cb, ub, gx, xf=None, mapq=255):
     return (name, chrom, pos, tags, mapq)
 
 
-def make_h5ad(path, obs_names, counts, obs=None, var_names=GENES):
+def make_h5ad(path, obs_names, counts, obs=None, var_names=GENES, feature_types=None):
     anndata = pytest.importorskip("anndata")
     import numpy as np, pandas as pd, scipy.sparse as sp
     m = sp.csr_matrix(np.asarray(counts, dtype=np.float32))
+    var = {"gene_ids": var_names}
+    if feature_types:
+        var["feature_types"] = feature_types
     ad = anndata.AnnData(X=m.copy(), obs=pd.DataFrame(obs or {}, index=obs_names),
-                         var=pd.DataFrame({"gene_ids": var_names}, index=[f"G{i}" for i in
-                                                                       range(len(var_names))]))
+                         var=pd.DataFrame(var, index=[f"G{i}" for i in range(len(var_names))]))
     ad.layers["counts"] = m
     ad.write_h5ad(str(path))
     return str(path)
@@ -250,6 +252,24 @@ def test_check_stops_on_other_counts(tmp_path):
     assert (tmp_path / "out/stats.tsv").exists()
     r, out = run_correct(tmp_path, rows, "--aligner", "STARsolo", "--min_check_r", "0")
     assert r.returncode == 0, r.stderr
+
+
+def test_check_skips_the_peaks(tmp_path):
+    """cellranger-arc h5ads also have the Peaks: the check is of the Gene
+    Expression features only (else the ratio is the genes' share)."""
+    anndata = pytest.importorskip("anndata")
+    pytest.importorskip("pysam")
+    before, after = starsolo_bams(tmp_path)
+    h5ad = make_h5ad(tmp_path / "x.h5ad", ["AAAACCCCGGGG-1", "TTTTGGGGCCCC-1"],
+                     [[2, 1, 0, 40, 7], [0, 1, 1, 3, 50]],
+                     var_names=GENES + ["chr1:100-600", "chr2:10-900"],
+                     feature_types=["Gene Expression"] * 3 + ["Peaks"] * 2)
+    r, out = run_correct(tmp_path, [("h5ad", "before_bam", "after_bam"), (h5ad, before, after)],
+                         "--aligner", "STARsolo")
+    assert r.returncode == 0, r.stderr
+    stats = anndata.read_h5ad(out).uns["wasp_correction"]["stats"]
+    assert stats["check_r"][0] == "1.0" and stats["check_ratio"][0] == "1.0"
+    assert stats["check_h5ad_umis"][0] == "5"
 
 
 def test_cellranger_counts_only_counted_umis(tmp_path):

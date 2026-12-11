@@ -405,6 +405,17 @@ def counts_matrix(adata, layer: str):
     return adata.layers[layer], adata.var, np.arange(adata.n_vars)
 
 
+def check_columns(var):
+    """Columns of the check: the Gene Expression features when var has
+    feature_types (cellranger-arc's h5ads also have the Peaks), else all."""
+    import numpy as np
+    if 'feature_types' in var.columns:
+        gex = (var['feature_types'].astype(str) == 'Gene Expression').to_numpy()
+        if gex.any():
+            return np.flatnonzero(gex)
+    return np.arange(len(var))
+
+
 def gene_ids(var, column):
     if column:
         if column not in var.columns:
@@ -524,6 +535,7 @@ def main():
     adata = anndata.read_h5ad(entry['h5ad'])
     counts, cvar, var_cols = counts_matrix(adata, args.counts_layer)
     genes = gene_index(gene_ids(cvar, args.gene_id_column))
+    check_cols = check_columns(cvar)
     sample = counts.data[:1000] if sp.issparse(counts) else np.asarray(counts).ravel()[:1000]
     if len(sample) and not np.allclose(sample, np.round(sample)):
         log(f"WARNING: --counts_layer {args.counts_layer} isn't whole numbers: not raw counts?")
@@ -618,7 +630,9 @@ def main():
             bam = np.zeros((len(ck), n_genes))
             for (c, g), n in res['check'].items():
                 bam[pos[c], g] = n
-            h5 = base[ck].toarray()
+            # Only the features reads can have (not cellranger-arc's Peaks)
+            bam = bam[:, check_cols]
+            h5 = base[ck][:, check_cols].toarray()
             s['check_bam_umis'] = int(bam.sum())
             s['check_h5ad_umis'] = int(round(h5.sum()))
             s['check_ratio'] = round(bam.sum() / h5.sum(), 4) if h5.sum() else float('nan')
