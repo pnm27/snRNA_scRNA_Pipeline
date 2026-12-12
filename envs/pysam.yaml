@@ -7,6 +7,9 @@ channels:
 dependencies:
   - 'python=3.11'
   - 'pysam=0.23'
+  # anndata 0.8 can't write pandas 3's string arrays, nor run on numpy 2
+  - 'pandas>=2,<3'
+  - 'numpy<2'
   - pip
   - pip:
       - 'anndata==0.8.0'

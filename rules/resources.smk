@@ -286,7 +286,8 @@ RESOURCES = {
     "wasp_correct_h5ad": {
         "cpus_per_task": 4,
         "mem_mb": {"base": 32000, "step": 16000, "max": 96000},
-        "time_min": {"base": 360, "step": 360},
+        # ~35 min for 3 donor bams of ~5 GB; at most 12 h (Minerva's express)
+        "time_min": {"base": 240, "step": 240},
     },
 
     # deeptools.smk

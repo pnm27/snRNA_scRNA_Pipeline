@@ -677,7 +677,7 @@ modules:
 snakemake wasp_h5ad --configfile wasp_config.yaml --profile <cluster profile> --workflow-profile workflow_profile --use-conda
 ```
 
-The target goes before `--configfile` (as for `wasp_stats`). One job per h5ad (`envs/pysam.yaml`; by default 4 cores, one bam pair each at a time, 32 GB, 6 hours, more on a retry). Outputs:
+The target goes before `--configfile` (as for `wasp_stats`). One job per h5ad (`envs/pysam.yaml`; by default 4 cores, one bam pair each at a time, 32 GB, 4 hours, more on a retry (up to 12 hours)). Outputs:
 
 ```text
 <out_dir><name>.wasp.h5ad                    the h5ad, with
