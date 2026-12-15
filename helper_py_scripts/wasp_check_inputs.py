@@ -3,7 +3,11 @@
 
 samples
     each genotype sample ID of the samples table is in its set's
-    haps.h5 (else find_intersecting_snps.py fails hours in)
+    haps.h5 (else find_intersecting_snps.py fails hours in), once per run
+donor-samples
+    the same for one donor's IDs, in its prepare job: the samples table
+    may have changed since the run's check (find_intersecting_snps.py
+    takes a missing ID as no SNPs and WASP keeps every read)
 contigs
     a bam and a set's snp_tab.h5 have chromosomes in common, as WASP
     matches them: the same name, or with the 'chr' prefix added or
@@ -21,6 +25,8 @@ Usage::
 
     python wasp_check_inputs.py samples --table samples.tsv \\
         --set main=/geno/haps.h5,/geno/snp_tab.h5 [--names names.tsv] -o checked.txt
+    python wasp_check_inputs.py donor-samples --samples samples.txt \\
+        --haps /geno/haps.h5 --bam donor.bam
     python wasp_check_inputs.py contigs --contigs contigs.txt \\
         --snp_tab /geno/snp_tab.h5 --bam donor.bam
     python wasp_check_inputs.py set-samples --table samples.tsv --set main --sets main \\
@@ -126,6 +132,25 @@ def check_samples(table_path, sets: dict, need_bam: bool, out=None, names=None):
             f.write("set\tsamples\tchromosomes\n" + "\n".join(lines) + "\n")
 
 
+def check_donor_samples(samples_path, haps, bam):
+    """The donor's genotype sample IDs (one per line) are all in haps.h5."""
+    with open(samples_path) as f:
+        samples = [l.strip() for l in f if l.strip()]
+    known = h5_samples(haps)
+    if not known:
+        print(f"Warning: no sample names read from {haps}: {bam}'s genotype sample IDs "
+              "aren't checked", file=sys.stderr)
+        return samples
+    missing = [s for s in samples if s not in known]
+    if missing:
+        raise SystemExit(
+            f"{bam}: genotype sample ID(s) {', '.join(missing)} not in {haps} "
+            f"({len(known)} samples): find_intersecting_snps.py would find no SNP for "
+            "them and WASP would keep every read. Fix the 'sample' column of the WASP "
+            "samples table (or modules: wasp: sample_names)")
+    return samples
+
+
 def check_contigs(contigs_path, snp_tab, bam):
     with open(contigs_path) as f:
         contigs = [l.strip() for l in f if l.strip()]
@@ -156,6 +181,11 @@ def main(argv=None):
     s.add_argument('--names', help="the sample names table")
     s.add_argument('-o', '--output')
 
+    d = sub.add_parser('donor-samples')
+    d.add_argument('--samples', required=True, help="the donor's genotype sample IDs, one per line")
+    d.add_argument('--haps', required=True)
+    d.add_argument('--bam', default='the bam')
+
     c = sub.add_parser('contigs')
     c.add_argument('--contigs', required=True, help="the bam's chromosomes, one per line")
     c.add_argument('--snp_tab', required=True)
@@ -176,6 +206,8 @@ def main(argv=None):
             haps, snp_tab = files.split(',', 1)
             sets[name] = (haps, snp_tab)
         check_samples(args.table, sets, args.need_bam, args.output, args.names)
+    elif args.cmd == 'donor-samples':
+        check_donor_samples(args.samples, args.haps, args.bam)
     elif args.cmd == 'contigs':
         check_contigs(args.contigs, args.snp_tab, args.bam)
     else:

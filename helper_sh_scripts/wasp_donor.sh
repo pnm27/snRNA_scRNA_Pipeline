@@ -97,6 +97,10 @@ prepare)
     printf '%s\n' ${samples} > "${work}/samples.txt"
     # The genotype files, which finish reads too (its allele counts)
     printf '%s\n' "${snp_index}" "${snp_tab}" "${haps}" > "${work}/snp_files.txt"
+    # Its genotype sample IDs are in haps.h5 (a missing one: no SNPs, every
+    # read kept), whatever samples table the run's check read
+    python "${REPO}/helper_py_scripts/wasp_check_inputs.py" donor-samples \
+        --samples "${work}/samples.txt" --haps "${haps}" --bam "${bam}" >&2
 
     # The bam and the genotypes have chromosomes in common (as WASP matches
     # them: as they are, or with the 'chr' prefix added or stripped)

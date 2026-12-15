@@ -7,9 +7,11 @@ import pytest
 REPO = os.path.join(os.path.dirname(__file__), "..", "..")
 SCRIPT = os.path.join(REPO, "helper_sh_scripts", "wasp_donor.sh")
 
-# FAIL names the stand-in that fails: contigs, intersect or filter
+# FAIL names the stand-in that fails: samples, contigs, intersect or filter
 PYTHON = """#!/usr/bin/env bash
 case "$*" in
+  *wasp_check_inputs.py*donor-samples*)
+    [[ $FAIL == samples ]] && { echo "genotype sample ID(s) G9 not in haps.h5" >&2; exit 1; }; exit 0 ;;
   *wasp_check_inputs.py*)
     echo "D1.bam: 2 chromosome(s) matched by the 'chr' prefix" >&2
     [[ $FAIL == contigs ]] && { echo "no chromosome in common" >&2; exit 1; }; exit 0 ;;
@@ -89,6 +91,7 @@ def test_prepare_logs(tmp_path, env):
 
 
 @pytest.mark.parametrize("fail, message", [
+    ("samples", "G9 not in haps.h5"),
     ("contigs", "no chromosome in common"),
     ("intersect", "Traceback: KeyError"),
 ])

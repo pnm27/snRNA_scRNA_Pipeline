@@ -283,7 +283,9 @@ def removed_umis(task: dict) -> dict:
     import pysam
     before, after = task['before_bam'], task['after_bam']
     check = task['check']
-    stats = Counter()
+    # Zeros written as 0, not left empty (a donor WASP removed nothing of)
+    stats = Counter({k: 0 for k in ('before_reads', 'reads_of_cells', 'removed_reads',
+                                    'removed_counted_reads', 'after_only_reads')})
     kept_reads, gone_reads = Counter(), Counter()  # per cell of the row
     lost = {}            # (cell, gene, umi) -> counted, of the removed reads
     check_umis = set()   # (cell, gene, umi) of the check's cells, before bam

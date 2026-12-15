@@ -580,6 +580,21 @@ def test_check_contigs_chr_prefix(tmp_path, monkeypatch, capsys):
     assert "matched to snp_tab.h5 by the 'chr' prefix" in capsys.readouterr().err
 
 
+def test_check_donor_samples(tmp_path, monkeypatch, capsys):
+    (tmp_path / "samples.txt").write_text("G1\nG2\n")
+    monkeypatch.setattr(wasp_check_inputs, 'h5_samples', lambda _: {'G1', 'G2', 'G3'})
+    assert wasp_check_inputs.check_donor_samples(
+        str(tmp_path / "samples.txt"), "haps.h5", "D1.bam") == ['G1', 'G2']
+    # a donor's ID missing from the genotypes: WASP would keep every read
+    (tmp_path / "samples.txt").write_text("G9\n")
+    with pytest.raises(SystemExit, match="G9 not in haps.h5 .3 samples."):
+        wasp_check_inputs.check_donor_samples(str(tmp_path / "samples.txt"), "haps.h5", "D1.bam")
+    # no names read: a warning, no check
+    monkeypatch.setattr(wasp_check_inputs, 'h5_samples', lambda _: set())
+    wasp_check_inputs.check_donor_samples(str(tmp_path / "samples.txt"), "haps.h5", "D1.bam")
+    assert "aren't checked" in capsys.readouterr().err
+
+
 def test_check_contigs_fails(tmp_path, monkeypatch):
     (tmp_path / "contigs.txt").write_text("chr1\nchr2\n")
     monkeypatch.setattr(wasp_check_inputs, 'h5_chromosomes', lambda _: {'X1', 'X2'})

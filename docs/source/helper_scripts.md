@@ -453,7 +453,11 @@ bash helper_sh_scripts/create_bams_per_donor.sh P1_bc_hash.txt split/P1/ per_cel
 ### wasp_check_inputs.py: checks of the WASP inputs
 
 The WASP stage's checks before the long jobs. `samples` (rule
-`wasp_check_inputs`) checks the samples table against the genotypes;
+`wasp_check_inputs`) checks the samples table against the genotypes, once per
+run; `donor-samples` checks one donor's genotype sample IDs again in its
+prepare job (`wasp_donor.sh prepare`), since a run may read another samples table
+than the one checked (with `--rerun-triggers mtime` the check isn't rerun), and a
+missing ID means no SNPs: WASP would keep every read;
 `contigs` checks that a bam's chromosomes are named as the genotypes';
 `set-samples` prints a genotype set's sample IDs (not run by the pipeline: e.g.
 to subset your VCFs by hand with `bcftools view -S`).
@@ -462,6 +466,7 @@ to subset your VCFs by hand with `bcftools view -S`).
 python3 helper_py_scripts/wasp_check_inputs.py samples --table wasp_samples.tsv --set main \
     --names wasp_names.tsv --need_bam -o wasp_inputs_checked.txt
 python3 helper_py_scripts/wasp_check_inputs.py set-samples --table wasp_samples.tsv --set main --sets main --need_bam
+python3 helper_py_scripts/wasp_check_inputs.py donor-samples --samples samples.txt --haps geno/haps.h5 --bam D1.bam
 python3 helper_py_scripts/wasp_check_inputs.py contigs --contigs bam_contigs.txt --snp_tab geno/snp_tab.h5
 ```
 

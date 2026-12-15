@@ -210,6 +210,28 @@ def test_starsolo_individual(tmp_path):
                                              "TTTTGGGGCCCC-1\tENSG02\t1"]
 
 
+def test_nothing_removed_writes_zeros(tmp_path):
+    """A donor WASP removed nothing of (e.g. its genotype ID not in the
+    genotypes): its counts stay, and the stats say 0, not empty."""
+    anndata = pytest.importorskip("anndata")
+    pytest.importorskip("pysam")
+    import csv
+    import numpy as np
+    before, _ = starsolo_bams(tmp_path)
+    h5ad = make_h5ad(tmp_path / "x.h5ad", ["AAAACCCCGGGG", "TTTTGGGGCCCC"],
+                     [[2, 1, 0], [0, 1, 1]])
+    r, out = run_correct(tmp_path, [("h5ad", "before_bam", "after_bam"), (h5ad, before, before)],
+                         "--aligner", "STARsolo")
+    assert r.returncode == 0, r.stderr
+    np.testing.assert_array_equal(anndata.read_h5ad(out).layers["wasp_counts"].toarray(),
+                                  [[2, 1, 0], [0, 1, 1]])
+    with open(tmp_path / "out/stats.tsv", newline="") as f:
+        row = next(csv.DictReader(f, delimiter="\t"))
+    for c in ("removed_reads", "removed_counted_reads", "candidate_umis", "removed_umis",
+              "subtracted_umis"):
+        assert row[c] == "0", (c, row[c])
+
+
 def test_pool_rows_by_donor(tmp_path):
     anndata = pytest.importorskip("anndata")
     pytest.importorskip("pysam")
