@@ -105,7 +105,7 @@ What you provide for each stage, besides the outputs of the stages before it. A 
 | [Barcode whitelist](optional_inputs.md#reference-files) | `references: whitelist` | `aligner: STARsolo` |
 | [cellranger reference](optional_inputs.md#reference-files) | `modules: cellranger: ref` | `aligner: cellranger` |
 | [cellranger-arc reference](optional_inputs.md#reference-files) | `modules: cellranger_arc: ref` | `aligner: cellranger_arc` |
-| [Genome fasta and refFlat](optional_inputs.md#reference-files) | `modules: STARsolo: genome_pick: fasta`, `flat_ref` | `workflow: picard_metrics` (`gc` needs the fasta, `rnaseq` the refFlat) |
+| [Genome fasta and refFlat](optional_inputs.md#reference-files) | the aligner's build (`modules: STARsolo: genome_pick` or `modules: cellranger_arc` / `cellranger: ref`): `fasta`, `flat_ref` | `workflow: picard_metrics` (`gc` needs the fasta, `rnaseq` the refFlat) |
 | [Pool info](optional_inputs.md#pool-info-vcf_info), 4 columns: a VCF per pool | `modules: gt_demux: vcf_info` | `modules: STARsolo: wasp: true` |
 
 ### Inputs of `cellsnp`
@@ -113,7 +113,7 @@ What you provide for each stage, besides the outputs of the stages before it. A 
 | Input | Config key | Required |
 |---|---|---|
 | The pooled bam and count matrix of `align` | the aligner's `bams_dir` and `fold_struct` | always (made by the run) |
-| [Gene info](optional_inputs.md#reference-files) | `modules: STARsolo: genome_pick: gene_info_file` | always: the cells piled up are those passing QC |
+| [Gene info](optional_inputs.md#reference-files) | the aligner's build: `gene_info_file` of `modules: STARsolo: genome_pick` or `modules: cellranger_arc` / `cellranger: ref` | always: the cells piled up are those passing QC |
 | [Pool info](optional_inputs.md#pool-info-vcf_info) | `modules: gt_demux: vcf_info` | always |
 | [Reference SNP sites](optional_inputs.md#reference-snp-sites) | `modules: gt_demux: genome_1k_ref` | runs without genotypes, a 2-column pool info file, or `pool_vcf_use` without `pileup` |
 | A VCF per pool (the 4th column of the [pool info](optional_inputs.md#pool-info-vcf_info)) | `modules: gt_demux: vcf_info` | genotyped runs piling up the pool's own sites (`pool_vcf_use` with `pileup`) |
@@ -122,7 +122,7 @@ What you provide for each stage, besides the outputs of the stages before it. A 
 
 | Input | Config key | Required |
 |---|---|---|
-| [Gene info](optional_inputs.md#reference-files) | `modules: STARsolo: genome_pick: gene_info_file` | always |
+| [Gene info](optional_inputs.md#reference-files) | the aligner's build: `gene_info_file` of `modules: STARsolo: genome_pick` or `modules: cellranger_arc` / `cellranger: ref` | always |
 | [HTO fastq files](optional_inputs.md#fastq-files) | `experiment: inputs: fastqs_dir: HTO` | hashsolo (`method: solo` or `both`) |
 | [Wet-lab sheet](optional_inputs.md#wet-lab-sheet) | `experiment: inputs: wet_lab_info` | hashsolo |
 | [Barcode whitelist](optional_inputs.md#reference-files) | `references: whitelist` | hashsolo (kite) |

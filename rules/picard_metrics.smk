@@ -1,4 +1,4 @@
-from lib.aligner import bam_paths, out_prefix
+from lib.aligner import bam_paths, build_file, out_prefix
 
 
 rule Picard_GC_bias_metrics:
@@ -13,7 +13,7 @@ rule Picard_GC_bias_metrics:
     params:
         output_pref=lambda wildcards, output: output[0].replace(".txt", '.pdf'),
         window_size=config['modules']['picard']["window_size"],
-        genome_fasta=config['modules']['STARsolo']['genome_pick']['fasta'] # config["genome_fasta"]
+        genome_fasta=build_file(config, 'fasta')
 
     resources:
         **get_resources("Picard_GC_bias_metrics")
@@ -43,7 +43,7 @@ rule Picard_RNAseq_metrics:
         f"{out_prefix(config)}{config['modules']['picard']['rnaseq_metrics']}"
 
     params:
-        flat_ref=config['modules']['STARsolo']['genome_pick']['flat_ref'], # config['modules']['picard']['flat_ref'],
+        flat_ref=build_file(config, 'flat_ref'),
         strand=config['modules']['picard']['strand']
 
     resources:

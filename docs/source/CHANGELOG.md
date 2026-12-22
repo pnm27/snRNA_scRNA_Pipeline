@@ -288,6 +288,7 @@
 - Added `demultiplex` section for `demux_samples_both`
 - Added PICARD option
 - Fixed genome/GTF/FASTA incompatibility: selecting `genome_pick` in `STARsolo_pipeline` now automatically resolves `gtf`, `fasta`, `genome`, `overhang`, and `gene_info_file` via anchors and references
+- The `cellranger_arc_genome_dir` entries merge their build of `references: genome_builds` (`<<: *gen44`, `<<: *gen38`), as `STARsolo_genome_dir`'s do. With `aligner: cellranger_arc` / `cellranger`, the gene info file (h5ads), fasta (Picard GC bias, `reg_chr_bed`) and refFlat (Picard RNA-seq) come from `modules: <aligner>: ref` (`lib/aligner.py` `build_file`), no longer from STARsolo's `genome_pick`, which can be another build. A ref without its build falls back to `genome_pick`, as before. Unit test: `tests/unit/test_build_file.py`
 - Deprecated `vcf_info_columns` (except `vcf_info_columns: vcf`, for multi-VCF runs).
 - Removed `cellranger_arc_ref` and replaced it with genome selection (similar to STARsolo's)
 - Added `cellranger_arc_count.ref` to `new_config.example.yaml` (it failed to load without it)

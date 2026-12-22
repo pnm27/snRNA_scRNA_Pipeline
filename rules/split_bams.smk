@@ -1,5 +1,6 @@
 # import os, uuid
 import pandas as pd
+from lib.aligner import build_file
 from lib.io import (
     split_tool,
     barcode_check_path,
@@ -228,7 +229,7 @@ for _modality in bam_modalities(config):
 
 rule create_bed:
     input:
-        config['modules']['STARsolo']['genome_pick']['fasta']
+        build_file(config, 'fasta')
 
     params:
         chr_prefix= lambda _: (

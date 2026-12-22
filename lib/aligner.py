@@ -49,6 +49,30 @@ def barcodes_have_suffix(config) -> bool:
     return get_aligner(config) != 'starsolo'
 
 
+def build_file(config, key: str) -> str:
+    """A file of the genome build the reads were aligned to (a key of the
+    'references: genome_builds' sets: gene_info_file, fasta, flat_ref, gtf).
+
+    From the aligner's reference: 'modules: STARsolo: genome_pick', or
+    'modules: cellranger / cellranger_arc: ref' (an entry of
+    'references: cellranger_genome_dir / cellranger_arc_genome_dir' that merges
+    its build, '<<: *gen38'). A cellranger reference that names no build falls
+    back to STARsolo's genome_pick, as before.
+    """
+    mods = config['modules']
+    aligner = get_aligner(config)
+    if aligner != 'starsolo':
+        ref = (mods.get(SECTIONS[aligner]) or {}).get('ref') or {}
+        if ref.get(key):
+            return ref[key]
+    pick = (mods.get('STARsolo') or {}).get('genome_pick') or {}
+    if not pick.get(key):
+        raise ValueError(f"No '{key}': give it in the genome build of "
+                         + ("'modules: STARsolo: genome_pick'" if aligner == 'starsolo'
+                            else f"'modules: {SECTIONS[aligner]}: ref'"))
+    return pick[key]
+
+
 # STARsolo's count matrix ('modules: STARsolo: count_matrix') -> its
 # matrix, barcodes and features keys in 'modules: STARsolo'
 STARSOLO_MATRIX_KEYS = {

@@ -102,15 +102,26 @@ The YAML and directory forms of this list are still being reworked (see TODO).
 | STAR index | `modules: STARsolo: genome_pick: genome` | `path` (folder) | STARsolo | made by `STAR --runMode genomeGenerate`, by a STAR compatible with `references: tools: star` | `references/STAR_genome_dirs/Hs_GRCh38/star_2710a_gencode44_89o` |
 | Splice junction overhang | `modules: STARsolo: genome_pick: overhang` | `int` | STARsolo | read length − 1, as the index was built | `89` |
 | Gene annotation | `modules: STARsolo: genome_pick: gtf` | `path` | STARsolo; WASP's cDNA remap | GTF, of the index | `references/gencode.v44.primary_assembly.annotation.gtf` |
-| Genome fasta | `modules: STARsolo: genome_pick: fasta` | `path` | Picard GC bias; the BED of `reg_chr_bed` | fasta, of the index | `references/GRCh38_gencode44.primary_assembly.genome.fa` |
-| refFlat | `modules: STARsolo: genome_pick: flat_ref` | `path` | Picard RNA-seq metrics | UCSC refFlat of the GTF | `gene_annotations/refFlat_v44.txt` |
-| Gene info | `modules: STARsolo: genome_pick: gene_info_file` | `path` | every rule that writes an h5ad (gene names, mitochondrial genes) | a table, see below | `gene_annotations/all_genes_EnsemblInfo_110.csv` |
+| Genome fasta | the aligner's build: `modules: STARsolo: genome_pick: fasta`, or `modules: cellranger_arc` / `cellranger: ref: fasta` (see below) | `path` | Picard GC bias; the BED of `reg_chr_bed` | fasta, of the index | `references/GRCh38_gencode44.primary_assembly.genome.fa` |
+| refFlat | the aligner's build: `modules: STARsolo: genome_pick: flat_ref`, or `modules: cellranger_arc` / `cellranger: ref: flat_ref` (see below) | `path` | Picard RNA-seq metrics | UCSC refFlat of the GTF | `gene_annotations/refFlat_v44.txt` |
+| Gene info | the aligner's build: `modules: STARsolo: genome_pick: gene_info_file`, or `modules: cellranger_arc` / `cellranger: ref: gene_info_file` (see below) | `path` | every rule that writes an h5ad (gene names, mitochondrial genes) | a table, see below | `gene_annotations/all_genes_EnsemblInfo_110.csv` |
 | cellranger reference | `modules: cellranger: ref: genome` | `path` (folder) | cellranger count | a 10x reference (`cellranger mkref`) | `references/refdata-gex-GRCh38-2024-A` |
 | cellranger-arc reference | `modules: cellranger_arc: ref: genome` | `path` (folder) | cellranger-arc count; WASP's remaps by default | a 10x multiome reference (`cellranger-arc mkref`) | `references/cellranger_GRCh38_Gencode_44` |
 | Barcode whitelist | `references: whitelist` | `path` | STARsolo, kite (`bustools correct`) | 10x's whitelist of the kit: one cell barcode per line, no header | `whitelists/3M-february-2018.txt` |
 | Regular chromosomes | `references: reg_chr_bed` | `path` | `split_bams` (final bams: reads elsewhere are left out) | BED, no header: chromosome (`str`), start (`int`, 0), end (`int`, its length). Made from the genome fasta when the file doesn't exist | `references/Homo_sapiens_GRCh38_reg_chr.bed` |
 | Chromosome prefix | `references: chr_prefix` | `str` or `null` | `split_bams` | the prefix of the bams' chromosome names | `chr` (`null` for `1`, `2`, ...) |
 | Mitochondrial gene prefix | `references: mito_prefix` | `str` | QC of the h5ads; mito reads of `split_bams` | the start of the mitochondrial gene names | `MT-` |
+
+**The aligner's genome build.** The fasta, refFlat and gene info are those of the build the reads were aligned to: `modules: STARsolo: genome_pick` with `aligner: STARsolo`, else `modules: cellranger_arc: ref` / `modules: cellranger: ref`. Those refs get them by merging their build of `references: genome_builds`, as the `STARsolo_genome_dir` entries do:
+
+```yaml
+  cellranger_arc_genome_dir:
+    gencode38: &cellR_gen38
+      <<: *gen38          # gtf, fasta, gene_info_file, flat_ref of the build
+      genome: references/cellranger_GRCh38_Gencode_38
+```
+
+A cellranger / cellranger-arc ref without its build (configs from before) still takes the files from `modules: STARsolo: genome_pick`, which can be another build than the reference's. The cellranger / cellranger-arc reference's own `genes/genes.gtf.gz` is still the GTF of WASP's remap and `wasp_h5ad`.
 
 **Gene info** (`gene_info_file`): `.csv` (comma-separated), or `.tsv` / `.txt` (tab-separated), with one header row, which is skipped. The first three columns are read by **position**, one row per gene:
 

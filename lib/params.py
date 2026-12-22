@@ -3,7 +3,7 @@
 from .utils import read_files_ext, get_demux_type, SPLIT_MODALITY, split_bams_fold
 from .config_models import final_sources, swap_correction
 from .modality import get_modality, has_umi, is_multiome
-from .aligner import barcodes_have_suffix, out_prefix
+from .aligner import barcodes_have_suffix, build_file, out_prefix
 import re, glob2, os
 
 # STARsolo ------------------------------------------------------------------------------
@@ -118,10 +118,7 @@ def get_params_cics(wildcards, config, input):
         "max_mito": [config['experiment']['qc']['max_mito_percentage'], "-m"],
         "min_genes": [config['experiment']['qc']['min_genes_per_cell'], "-g"],
         "min_cells": [config['experiment']['qc']['min_cells_per_gene'], "--min_cells"],
-        "genes_info": [
-            config['modules']['STARsolo']['genome_pick']['gene_info_file'], 
-            "--id2name"
-            ],
+        "genes_info": [build_file(config, 'gene_info_file'), "--id2name"],
         "mito_prefix": [config['references']['mito_prefix'], "--mito_prefix"],
  
     }
@@ -218,7 +215,7 @@ def get_params_demux(wildcards, input, output, config, tool):
             config['modules']['gt_demux']['donorName_conv']['new_h5ad_colname'], 
             "--h5ad_new_classify_colname"],
     }
-    gene_info_file = config['modules']['STARsolo']['genome_pick']['gene_info_file']
+    gene_info_file = build_file(config, 'gene_info_file')
     ret_str = f"{input.mtx} {output.h5ad} {gene_info_file} "
 
     for k, v in params_dict.items():
